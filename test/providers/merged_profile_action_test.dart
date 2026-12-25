@@ -38,6 +38,6 @@ void main() {
     expect(groups.map((group) => group.name), containsAll(['PANEL', 'muse']));
     expect(groups, hasLength(7));
     final rules = await testDatabase.rulesDao.queryProfileRules(id).get();
-    expect(rules, hasLength(27));
+    expect(rules, hasLength(28));
   });
 }

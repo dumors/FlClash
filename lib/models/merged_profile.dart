@@ -108,9 +108,16 @@ MergedProfileTemplate? buildMergedProfileTemplate({
       type: GroupType.Smart,
       use: memberLabels,
       url: defaultTestUrl,
-      interval: 300,
-      tolerance: 50,
+      // A long half-life and wide tolerance keep a working node instead of
+      // chasing every small latency win, which drops live connections.
+      interval: 600,
+      tolerance: 200,
       excludeFilter: r'(?i)剩余|到期|过期|重置|官网|订阅|流量|traffic|expire|reset|official',
+      // Preferred-IP relay nodes and far regions score worse than their
+      // latency alone suggests; nearby regions get a head start.
+      policyPriority:
+          r'优选:0.5;(?i)香港|新加坡|日本|台湾|美国|\bHK\b|\bSG\b|\bJP\b|\bTW\b|\bUS\b:1.5;'
+          r'(?i)德国|英国|法国|荷兰|欧洲|\bDE\b|\bUK\b|\bFR\b|\bNL\b|\bEU\b:0.5',
     ),
     for (final name in _serviceGroups.keys)
       ProxyGroup(
@@ -131,6 +138,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
   final rules = [
     for (final raw in [
       'GEOSITE,private,DIRECT',
+      'GEOSITE,cn,DIRECT',
       'GEOIP,LAN,DIRECT,no-resolve',
       'GEOIP,CN,DIRECT,no-resolve',
       for (final entry in _serviceGroups.entries)

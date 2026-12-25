@@ -25,7 +25,7 @@ void main() {
         'PANEL',
         'muse',
       ]);
-      expect(groups['自动选择']!.type, GroupType.Smart);
+      expect(groups['自动选择']!.type, GroupType.URLTest);
       expect(groups['自动选择']!.use, ['PANEL', 'muse']);
       expect(groups['节点选择']!.type, GroupType.Selector);
       expect(groups['节点选择']!.proxies, [
@@ -97,7 +97,7 @@ void main() {
       expect(names.toSet().length, names.length);
       expect(names, isNot(contains('DIRECT')));
       final auto = template.groups.firstWhere(
-        (group) => group.type == GroupType.Smart,
+        (group) => group.type == GroupType.URLTest,
       );
       expect(auto.use, ['自动选择', 'DIRECT']);
       expect(template.selectedMap.values.toSet(), {auto.name});

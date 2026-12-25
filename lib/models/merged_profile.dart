@@ -103,21 +103,16 @@ MergedProfileTemplate? buildMergedProfileTemplate({
     ProxyGroup(
       id: snowflake.id,
       name: autoSelect,
-      // Smart remembers the best node per site and ejects failing ones,
-      // where url-test pins every service to one latency winner.
-      type: GroupType.Smart,
+      // Url-test sticks to one winner; the smart group kept rotating the
+      // exit address every few seconds on relay-heavy subscriptions.
+      type: GroupType.URLTest,
       use: memberLabels,
       url: defaultTestUrl,
-      // A long half-life and wide tolerance keep a working node instead of
+      // A long interval and wide tolerance keep a working node instead of
       // chasing every small latency win, which drops live connections.
       interval: 600,
-      tolerance: 200,
+      tolerance: 100,
       excludeFilter: r'(?i)剩余|到期|过期|重置|官网|订阅|流量|traffic|expire|reset|official',
-      // Preferred-IP relay nodes and far regions score worse than their
-      // latency alone suggests; nearby regions get a head start.
-      policyPriority:
-          r'优选:0.5;(?i)香港|新加坡|日本|台湾|美国|\bHK\b|\bSG\b|\bJP\b|\bTW\b|\bUS\b:1.5;'
-          r'(?i)德国|英国|法国|荷兰|欧洲|\bDE\b|\bUK\b|\bFR\b|\bNL\b|\bEU\b:0.5',
     ),
     for (final name in _serviceGroups.keys)
       ProxyGroup(

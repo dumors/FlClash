@@ -256,10 +256,10 @@ class ProfilesAction extends _$ProfilesAction {
   /// A custom profile over [subscriptionIds] with the merged template:
   /// auto-select across every subscription under one set of rules. Null,
   /// nothing created, when fewer than two of the ids are subscriptions.
-  int? createMergedProfile({
+  Future<int?> createMergedProfile({
     required String label,
     required List<int> subscriptionIds,
-  }) {
+  }) async {
     final profiles = ref.read(profilesProvider);
     final appLocalizations = currentAppLocalizations;
     final template = buildMergedProfileTemplate(
@@ -276,6 +276,9 @@ class ProfilesAction extends _$ProfilesAction {
       overrides: template.overrides,
       selectedMap: template.selectedMap,
     );
+    // Groups and rules reference the profile row, so it lands first; the
+    // optimistic put alone would race their writes and fail the foreign key.
+    await database.profiles.put(profile.toCompanion());
     putProfile(profile);
     ref.read(proxyGroupsProvider(profile.id).notifier).setAll(template.groups);
     ref.read(profileRulesProvider(profile.id).notifier).setAll(template.rules);

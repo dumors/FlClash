@@ -18,10 +18,10 @@ class _RecordingProfilesAction extends ProfilesAction {
   final merges = <({String label, List<int> subscriptionIds})>[];
 
   @override
-  int? createMergedProfile({
+  Future<int?> createMergedProfile({
     required String label,
     required List<int> subscriptionIds,
-  }) {
+  }) async {
     merges.add((label: label, subscriptionIds: subscriptionIds));
     return 42;
   }

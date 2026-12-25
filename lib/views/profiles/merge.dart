@@ -44,9 +44,9 @@ class _MergeSubscriptionsViewState
     });
   }
 
-  void _handleConfirm(List<Profile> subscriptions) {
+  Future<void> _handleConfirm(List<Profile> subscriptions) async {
     final label = _labelController.text.trim();
-    final id = ref
+    final id = await ref
         .read(profilesActionProvider.notifier)
         .createMergedProfile(
           label: label.isEmpty
@@ -57,7 +57,7 @@ class _MergeSubscriptionsViewState
               if (_selectedIds.contains(subscription.id)) subscription.id,
           ],
         );
-    if (id != null) {
+    if (id != null && mounted) {
       Navigator.of(context).pop(id);
     }
   }

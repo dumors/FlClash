@@ -2360,7 +2360,8 @@ class AppLocalizationsKo extends AppLocalizations {
   String get mergeSubscriptions => '구독 병합';
 
   @override
-  String get mergeSubscriptionsTip => '구독을 두 개 이상 선택하면 통합 규칙과 자동 선택을 갖춘 하나의 프로필로 병합됩니다.';
+  String get mergeSubscriptionsTip =>
+      '구독을 두 개 이상 선택하면 통합 규칙과 자동 선택을 갖춘 하나의 프로필로 병합됩니다.';
 
   @override
   String get autoSelect => '자동 선택';

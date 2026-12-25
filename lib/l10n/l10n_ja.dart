@@ -2304,7 +2304,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mergeSubscriptions => 'サブスクリプションを統合';
 
   @override
-  String get mergeSubscriptionsTip => '2つ以上のサブスクリプションを選ぶと、統一ルールと自動選択を備えた1つのプロファイルに統合されます。';
+  String get mergeSubscriptionsTip =>
+      '2つ以上のサブスクリプションを選ぶと、統一ルールと自動選択を備えた1つのプロファイルに統合されます。';
 
   @override
   String get autoSelect => '自動選択';

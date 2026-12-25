@@ -88,9 +88,7 @@ class _MergeSubscriptionsViewState
                   controller: _labelController,
                   hintText: appLocalizations.required,
                   textInputAction: TextInputAction.done,
-                  inputFormatters: TextInputLimits.limit(
-                    TextInputLimits.name,
-                  ),
+                  inputFormatters: TextInputLimits.limit(TextInputLimits.name),
                 ),
               ),
             ],

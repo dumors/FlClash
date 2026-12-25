@@ -2409,7 +2409,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mergeSubscriptions => 'Merge subscriptions';
 
   @override
-  String get mergeSubscriptionsTip => 'Select at least two subscriptions to merge into one profile with unified rules and auto-select.';
+  String get mergeSubscriptionsTip =>
+      'Select at least two subscriptions to merge into one profile with unified rules and auto-select.';
 
   @override
   String get autoSelect => 'Auto select';

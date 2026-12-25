@@ -2410,7 +2410,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get mergeSubscriptions => 'Объединить подписки';
 
   @override
-  String get mergeSubscriptionsTip => 'Выберите не менее двух подписок, чтобы объединить их в один профиль с едиными правилами и автовыбором.';
+  String get mergeSubscriptionsTip =>
+      'Выберите не менее двух подписок, чтобы объединить их в один профиль с едиными правилами и автовыбором.';
 
   @override
   String get autoSelect => 'Автовыбор';

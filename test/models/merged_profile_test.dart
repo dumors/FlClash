@@ -40,17 +40,11 @@ void main() {
       )!;
 
       final providers = template.overrides.proxyProviders;
-      expect(
-        providers['PANEL']!.proxyOverride.additionalPrefix,
-        '[PANEL] ',
-      );
+      expect(providers['PANEL']!.proxyOverride.additionalPrefix, '[PANEL] ');
       expect(providers['muse']!.proxyOverride.additionalPrefix, '[muse] ');
       expect(template.rules.last.ruleAction, RuleAction.MATCH);
       expect(template.rules.last.ruleTarget, '节点选择');
-      expect(
-        template.rules.map((rule) => rule.ruleTarget),
-        contains('DIRECT'),
-      );
+      expect(template.rules.map((rule) => rule.ruleTarget), contains('DIRECT'));
     });
 
     test('needs two distinct subscriptions', () {

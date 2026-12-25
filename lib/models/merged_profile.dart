@@ -41,11 +41,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
   }
   final taken = {...memberLabels, 'DIRECT', 'REJECT'};
   String freeName(String name) {
-    final free = uniqueLabelFor(
-      name,
-      fallback: name,
-      taken: taken.contains,
-    );
+    final free = uniqueLabelFor(name, fallback: name, taken: taken.contains);
     taken.add(free);
     return free;
   }

@@ -2434,7 +2434,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get mergeSubscriptions => 'Fusionner les abonnements';
 
   @override
-  String get mergeSubscriptionsTip => 'Sélectionnez au moins deux abonnements à fusionner en un profil avec des règles unifiées et la sélection automatique.';
+  String get mergeSubscriptionsTip =>
+      'Sélectionnez au moins deux abonnements à fusionner en un profil avec des règles unifiées et la sélection automatique.';
 
   @override
   String get autoSelect => 'Sélection automatique';

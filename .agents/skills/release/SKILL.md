@@ -236,6 +236,5 @@ app, and `flutter test --update-goldens test/tool/site_palette_test.dart` rewrit
 `site/assets/forms.js` turns into paths and morphs; `test/tool/site_shapes_test.dart` builds them, with Compose's
 values for the shapes prism_ui lacks, fails when the file drifts, and `--update-goldens` rewrites it.
 
-`.github/workflows/pages.yaml` deploys it after every successful stable tag build and on pushes to `main` that touch the
-site, in the public repository only; its Pages source has to be set to GitHub Actions once. The file names come from the
+The pages workflow that deployed it is removed in this fork, so the site is not published from here. The file names come from the
 release matrix in `build.yaml`, so a renamed artifact needs the same change in `buildsFor` in `site/assets/app.js`.

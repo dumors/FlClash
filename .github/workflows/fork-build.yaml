@@ -13,6 +13,11 @@ on:
       - dev
     paths:
       - .github/workflows/fork-build.yaml
+      - 'lib/**'
+      - 'arb/**'
+      - 'android/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
 
 concurrency:
   group: fork-build-${{ github.ref }}

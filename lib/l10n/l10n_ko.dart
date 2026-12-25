@@ -2357,6 +2357,28 @@ class AppLocalizationsKo extends AppLocalizations {
   String get customProfile => '사용자 지정';
 
   @override
+  String get mergeSubscriptions => '구독 병합';
+
+  @override
+  String get mergeSubscriptionsTip => '구독을 두 개 이상 선택하면 통합 규칙과 자동 선택을 갖춘 하나의 프로필로 병합됩니다.';
+
+  @override
+  String get autoSelect => '자동 선택';
+
+  @override
+  String get nodeSelect => '노드 선택';
+
+  @override
+  String subscriptionsCount(num count, Object label) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '구독 $label개',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get unknownNetworkError => '알 수 없는 네트워크 오류';
 
   @override

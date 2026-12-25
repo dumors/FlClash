@@ -2406,6 +2406,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get customProfile => 'Custom';
 
   @override
+  String get mergeSubscriptions => 'Merge subscriptions';
+
+  @override
+  String get mergeSubscriptionsTip => 'Select at least two subscriptions to merge into one profile with unified rules and auto-select.';
+
+  @override
+  String get autoSelect => 'Auto select';
+
+  @override
+  String get nodeSelect => 'Node select';
+
+  @override
+  String subscriptionsCount(num count, Object label) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$label subscriptions',
+      one: '1 subscription',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get unknownNetworkError => 'Unknown network error';
 
   @override

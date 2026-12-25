@@ -798,6 +798,17 @@
   "speedStatistics": "Speed statistics",
   "resetPageChangesTip": "This page has changes. Are you sure you want to reset?",
   "customProfile": "Custom",
+  "mergeSubscriptions": "Merge subscriptions",
+  "mergeSubscriptionsTip": "Select at least two subscriptions to merge into one profile with unified rules and auto-select.",
+  "autoSelect": "Auto select",
+  "nodeSelect": "Node select",
+  "subscriptionsCount": "{count, plural, =1{1 subscription} other{{label} subscriptions}}",
+  "@subscriptionsCount": {
+    "placeholders": {
+      "count": {},
+      "label": {}
+    }
+  },
   "unknownNetworkError": "Unknown network error",
   "backupFromNewerVersion": "This backup comes from a newer version of the app. Update the app before restoring it",
   "networkTimeoutError": "The request timed out. Check your network or proxy, then try again",

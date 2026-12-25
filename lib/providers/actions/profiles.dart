@@ -253,6 +253,35 @@ class ProfilesAction extends _$ProfilesAction {
     return profile.id;
   }
 
+  /// A custom profile over [subscriptionIds] with the merged template:
+  /// auto-select across every subscription under one set of rules. Null,
+  /// nothing created, when fewer than two of the ids are subscriptions.
+  int? createMergedProfile({
+    required String label,
+    required List<int> subscriptionIds,
+  }) {
+    final profiles = ref.read(profilesProvider);
+    final appLocalizations = currentAppLocalizations;
+    final template = buildMergedProfileTemplate(
+      subscriptions: [
+        for (final id in subscriptionIds) ?profiles.getProfile(id),
+      ],
+      autoSelectName: appLocalizations.autoSelect,
+      nodeSelectName: appLocalizations.nodeSelect,
+    );
+    if (template == null) {
+      return null;
+    }
+    final profile = Profile.custom(label: label).copyWith(
+      overrides: template.overrides,
+      selectedMap: template.selectedMap,
+    );
+    putProfile(profile);
+    ref.read(proxyGroupsProvider(profile.id).notifier).setAll(template.groups);
+    ref.read(profileRulesProvider(profile.id).notifier).setAll(template.rules);
+    return profile.id;
+  }
+
   void touchProfile(int id) {
     final profile = ref.read(profilesProvider).getProfile(id);
     if (profile == null) return;

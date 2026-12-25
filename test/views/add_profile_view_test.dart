@@ -85,7 +85,7 @@ Future<void> _openMenu(WidgetTester tester, ProviderContainer container) async {
 }
 
 void main() {
-  testWidgets('offers the QR code, file, link, and custom entries', (
+  testWidgets('offers the QR code, file, link, merge, and custom entries', (
     tester,
   ) async {
     final container = _containerFor(tester);
@@ -96,6 +96,7 @@ void main() {
     expect(find.text(l10n.qrcode), findsOne);
     expect(find.text(l10n.file), findsOne);
     expect(find.text(l10n.link), findsOne);
+    expect(find.text(l10n.mergeSubscriptions), findsOne);
     expect(find.text(l10n.customProfile), findsOne);
     expect(tester.takeException(), null);
   });

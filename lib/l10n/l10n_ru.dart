@@ -2407,6 +2407,28 @@ class AppLocalizationsRu extends AppLocalizations {
   String get customProfile => 'Пользовательский';
 
   @override
+  String get mergeSubscriptions => 'Объединить подписки';
+
+  @override
+  String get mergeSubscriptionsTip => 'Выберите не менее двух подписок, чтобы объединить их в один профиль с едиными правилами и автовыбором.';
+
+  @override
+  String get autoSelect => 'Автовыбор';
+
+  @override
+  String get nodeSelect => 'Выбор узла';
+
+  @override
+  String subscriptionsCount(num count, Object label) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$label подписок',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get unknownNetworkError => 'Неизвестная сетевая ошибка';
 
   @override

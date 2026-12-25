@@ -2293,6 +2293,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get customProfile => '自定义';
 
   @override
+  String get mergeSubscriptions => '合并订阅';
+
+  @override
+  String get mergeSubscriptionsTip => '至少选择两个订阅，合并为一套统一分流、自动选择的配置。';
+
+  @override
+  String get autoSelect => '自动选择';
+
+  @override
+  String get nodeSelect => '节点选择';
+
+  @override
+  String subscriptionsCount(num count, Object label) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$label 个订阅',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get unknownNetworkError => '未知网络错误';
 
   @override

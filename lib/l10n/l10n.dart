@@ -4455,6 +4455,36 @@ abstract class AppLocalizations {
   /// **'Custom'**
   String get customProfile;
 
+  /// No description provided for @mergeSubscriptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge subscriptions'**
+  String get mergeSubscriptions;
+
+  /// No description provided for @mergeSubscriptionsTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Select at least two subscriptions to merge into one profile with unified rules and auto-select.'**
+  String get mergeSubscriptionsTip;
+
+  /// No description provided for @autoSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto select'**
+  String get autoSelect;
+
+  /// No description provided for @nodeSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Node select'**
+  String get nodeSelect;
+
+  /// No description provided for @subscriptionsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 subscription} other{{label} subscriptions}}'**
+  String subscriptionsCount(num count, Object label);
+
   /// No description provided for @unknownNetworkError.
   ///
   /// In en, this message translates to:

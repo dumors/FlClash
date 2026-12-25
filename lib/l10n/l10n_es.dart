@@ -2431,6 +2431,28 @@ class AppLocalizationsEs extends AppLocalizations {
   String get customProfile => 'Personalizado';
 
   @override
+  String get mergeSubscriptions => 'Combinar suscripciones';
+
+  @override
+  String get mergeSubscriptionsTip => 'Selecciona al menos dos suscripciones para combinarlas en un perfil con reglas unificadas y selección automática.';
+
+  @override
+  String get autoSelect => 'Selección automática';
+
+  @override
+  String get nodeSelect => 'Selección de nodo';
+
+  @override
+  String subscriptionsCount(num count, Object label) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$label suscripciones',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get unknownNetworkError => 'Error de red desconocido';
 
   @override

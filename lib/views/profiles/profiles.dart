@@ -356,13 +356,45 @@ class ProfileItem extends ConsumerWidget {
   SubscriptionInfo? get _subscriptionInfo =>
       profile.type == ProfileType.url ? profile.subscriptionInfo : null;
 
-  String _subtitle(BuildContext context) {
+  /// The subscriptions a custom profile's groups draw nodes from.
+  List<Profile> _mergedMembers(WidgetRef ref) {
+    if (profile.type != ProfileType.custom) {
+      return const [];
+    }
+    final groups = ref.watch(proxyGroupsProvider(profile.id)).value ?? const [];
+    final used = {for (final group in groups) ...?group.use};
+    return [
+      for (final item in ref.watch(profilesProvider))
+        if (item.type != ProfileType.custom && used.contains(item.realLabel))
+          item,
+    ];
+  }
+
+  String _subtitle(BuildContext context, List<Profile> merged) {
+    final appLocalizations = context.appLocalizations;
+    if (merged.length >= 2) {
+      final count = appLocalizations.subscriptionsCount(
+        merged.length,
+        merged.length.compact,
+      );
+      var used = 0;
+      var total = 0;
+      for (final member in merged) {
+        final info = member.subscriptionInfo;
+        if (info != null && info.total > 0) {
+          used += info.upload + info.download;
+          total += info.total;
+        }
+      }
+      return total > 0
+          ? '$count · ${used.traffic.show} / ${total.traffic.show}'
+          : count;
+    }
     final info = _subscriptionInfo;
     if (info != null && info.usage != null) {
       final used = info.upload + info.download;
       return '${used.traffic.show} / ${info.total.traffic.show}';
     }
-    final appLocalizations = context.appLocalizations;
     return switch (profile.type) {
       ProfileType.url => appLocalizations.remote,
       ProfileType.file => appLocalizations.local,
@@ -528,6 +560,17 @@ class ProfileItem extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isUpdating = ref.watch(isUpdatingProvider(profile.updatingKey));
     final subscriptionInfo = _subscriptionInfo;
+    final merged = _mergedMembers(ref);
+    final expire =
+        subscriptionInfo?.expireDate ??
+        merged
+            .map((member) => member.subscriptionInfo?.expireDate)
+            .nonNulls
+            .fold<DateTime?>(
+              null,
+              (earliest, date) =>
+                  earliest == null || date.isBefore(earliest) ? date : earliest,
+            );
     final isSelected = profile.id == groupValue;
     return ContextMenuRegion(
       menuBuilder: isUpdating ? null : (context) => _menuItems(context, ref),
@@ -554,11 +597,11 @@ class ProfileItem extends ConsumerWidget {
           ),
           title: ChipTitle(
             title: profile.realLabel,
-            expire: subscriptionInfo?.expireDate,
+            expire: expire,
             style: AppTextStyle.headline.of(context),
           ),
           subtitle: Text(
-            _subtitle(context),
+            _subtitle(context, merged),
             style: AppTextStyle.footnote.of(context).toLighter,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

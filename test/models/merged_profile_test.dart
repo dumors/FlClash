@@ -16,8 +16,16 @@ void main() {
 
       expect(template.memberLabels, ['PANEL', 'muse']);
       final groups = {for (final group in template.groups) group.name: group};
-      expect(groups.keys, ['节点选择', '自动选择', 'PANEL', 'muse']);
-      expect(groups['自动选择']!.type, GroupType.URLTest);
+      expect(groups.keys, [
+        '节点选择',
+        '自动选择',
+        'YouTube',
+        'AI',
+        'Streaming',
+        'PANEL',
+        'muse',
+      ]);
+      expect(groups['自动选择']!.type, GroupType.Smart);
       expect(groups['自动选择']!.use, ['PANEL', 'muse']);
       expect(groups['节点选择']!.type, GroupType.Selector);
       expect(groups['节点选择']!.proxies, [
@@ -29,7 +37,13 @@ void main() {
       ]);
       expect(groups['节点选择']!.defaultSelected, '自动选择');
       expect(groups['PANEL']!.use, ['PANEL']);
-      expect(template.selectedMap, {'节点选择': '自动选择'});
+      expect(template.selectedMap, {
+        '节点选择': '自动选择',
+        'YouTube': '自动选择',
+        'AI': '自动选择',
+        'Streaming': '自动选择',
+      });
+      expect(groups['YouTube']!.proxies, ['自动选择', '节点选择', 'PANEL', 'muse']);
     });
 
     test('prefixes nodes per subscription and routes MATCH to node select', () {
@@ -45,6 +59,8 @@ void main() {
       expect(template.rules.last.ruleAction, RuleAction.MATCH);
       expect(template.rules.last.ruleTarget, '节点选择');
       expect(template.rules.map((rule) => rule.ruleTarget), contains('DIRECT'));
+      final targets = template.rules.map((rule) => rule.ruleTarget).toSet();
+      expect(targets, containsAll(['YouTube', 'AI', 'Streaming']));
     });
 
     test('needs two distinct subscriptions', () {
@@ -81,10 +97,10 @@ void main() {
       expect(names.toSet().length, names.length);
       expect(names, isNot(contains('DIRECT')));
       final auto = template.groups.firstWhere(
-        (group) => group.type == GroupType.URLTest,
+        (group) => group.type == GroupType.Smart,
       );
       expect(auto.use, ['自动选择', 'DIRECT']);
-      expect(template.selectedMap.values.single, auto.name);
+      expect(template.selectedMap.values.toSet(), {auto.name});
     });
   });
 }

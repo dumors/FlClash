@@ -18,6 +18,41 @@ typedef MergedProfileTemplate = ({
 /// Null when fewer than two distinct subscriptions are given. A subscription
 /// label is its provider name, so two subscriptions sharing one cannot both
 /// join; the first wins and the rest are left out.
+// Per-service selectors default to the smart auto-select, which remembers
+// the best node per site; pinning one to a subscription overrides that
+// service alone, e.g. where a region blocks it.
+const _serviceGroups = <String, List<String>>{
+  'YouTube': [
+    'DOMAIN-SUFFIX,youtube.com',
+    'DOMAIN-SUFFIX,googlevideo.com',
+    'DOMAIN-SUFFIX,ytimg.com',
+    'DOMAIN-SUFFIX,youtube-nocookie.com',
+    'DOMAIN-SUFFIX,youtu.be',
+  ],
+  'AI': [
+    'DOMAIN-SUFFIX,openai.com',
+    'DOMAIN-SUFFIX,chatgpt.com',
+    'DOMAIN-SUFFIX,oaistatic.com',
+    'DOMAIN-SUFFIX,oaiusercontent.com',
+    'DOMAIN-SUFFIX,anthropic.com',
+    'DOMAIN-SUFFIX,claude.ai',
+    'DOMAIN,gemini.google.com',
+    'DOMAIN,aistudio.google.com',
+  ],
+  'Streaming': [
+    'DOMAIN-SUFFIX,netflix.com',
+    'DOMAIN-SUFFIX,nflxvideo.net',
+    'DOMAIN-SUFFIX,nflximg.net',
+    'DOMAIN-SUFFIX,disneyplus.com',
+    'DOMAIN-SUFFIX,dssott.com',
+    'DOMAIN-SUFFIX,primevideo.com',
+    'DOMAIN-SUFFIX,spotify.com',
+    'DOMAIN-SUFFIX,scdn.co',
+    'DOMAIN-SUFFIX,tiktok.com',
+    'DOMAIN-SUFFIX,tiktokcdn.com',
+  ],
+};
+
 MergedProfileTemplate? buildMergedProfileTemplate({
   required List<Profile> subscriptions,
   required String autoSelectName,
@@ -54,6 +89,9 @@ MergedProfileTemplate? buildMergedProfileTemplate({
     for (final label in memberLabels)
       if (label == 'DIRECT' || label == 'REJECT') freeName(label) else label,
   ];
+  final serviceNames = {
+    for (final name in _serviceGroups.keys) name: freeName(name),
+  };
   final groups = <ProxyGroup>[
     ProxyGroup(
       id: snowflake.id,
@@ -65,12 +103,23 @@ MergedProfileTemplate? buildMergedProfileTemplate({
     ProxyGroup(
       id: snowflake.id,
       name: autoSelect,
-      type: GroupType.URLTest,
+      // Smart remembers the best node per site and ejects failing ones,
+      // where url-test pins every service to one latency winner.
+      type: GroupType.Smart,
       use: memberLabels,
       url: defaultTestUrl,
       interval: 300,
       tolerance: 50,
+      excludeFilter: r'(?i)剩余|到期|过期|重置|官网|订阅|流量|traffic|expire|reset|official',
     ),
+    for (final name in _serviceGroups.keys)
+      ProxyGroup(
+        id: snowflake.id,
+        name: serviceNames[name]!,
+        type: GroupType.Selector,
+        proxies: [autoSelect, nodeSelect, ...groupNames],
+        defaultSelected: autoSelect,
+      ),
     for (final (index, label) in memberLabels.indexed)
       ProxyGroup(
         id: snowflake.id,
@@ -84,6 +133,8 @@ MergedProfileTemplate? buildMergedProfileTemplate({
       'GEOSITE,private,DIRECT',
       'GEOIP,LAN,DIRECT,no-resolve',
       'GEOIP,CN,DIRECT,no-resolve',
+      for (final entry in _serviceGroups.entries)
+        for (final domain in entry.value) '$domain,${serviceNames[entry.key]}',
       'MATCH,$nodeSelect',
     ])
       Rule.parse(raw),
@@ -99,7 +150,10 @@ MergedProfileTemplate? buildMergedProfileTemplate({
           ),
       },
     ),
-    selectedMap: {nodeSelect: autoSelect},
+    selectedMap: {
+      nodeSelect: autoSelect,
+      for (final name in serviceNames.values) name: autoSelect,
+    },
     memberLabels: memberLabels,
   );
 }

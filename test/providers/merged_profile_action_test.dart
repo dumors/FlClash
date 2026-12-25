@@ -36,8 +36,8 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 100));
     final groups = await testDatabase.proxyGroupsDao.query(id!).get();
     expect(groups.map((group) => group.name), containsAll(['PANEL', 'muse']));
-    expect(groups, hasLength(4));
+    expect(groups, hasLength(7));
     final rules = await testDatabase.rulesDao.queryProfileRules(id).get();
-    expect(rules, hasLength(4));
+    expect(rules, hasLength(27));
   });
 }

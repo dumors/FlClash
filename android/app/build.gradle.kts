@@ -41,6 +41,15 @@ android {
     }
 
     signingConfigs {
+        // Fork builds sign with a stable committed key so updates install
+        // over previous fork builds instead of failing on signature change.
+        getByName("debug") {
+            storeFile = file("fork-signing.p12")
+            storeType = "PKCS12"
+            storePassword = "flclash-fork"
+            keyAlias = "fork"
+            keyPassword = "flclash-fork"
+        }
         if (hasReleaseSigning) {
             create("release") {
                 storeFile = releaseStoreFile

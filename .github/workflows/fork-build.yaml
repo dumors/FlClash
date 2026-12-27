@@ -240,4 +240,21 @@ jobs:
           path: ./dist
           if-no-files-found: error
 
-# Per-site bandwidth-aware selection build.
+  cleanup:
+    name: Delete old workflow runs
+    needs: [android-arm64, android-armv7, windows-amd64]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete every run except this one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SELF: ${{ github.run_id }}
+        run: |
+          gh api "repos/$REPO/actions/runs?per_page=100" --paginate --jq '.workflow_runs[].id' | while read -r id; do
+            if [ "$id" != "$SELF" ]; then
+              gh api -X DELETE "repos/$REPO/actions/runs/$id" >/dev/null 2>&1 && echo "deleted $id" || echo "skip $id"
+            fi
+          done

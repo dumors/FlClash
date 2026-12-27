@@ -239,3 +239,5 @@ jobs:
           name: flclash-windows-amd64
           path: ./dist
           if-no-files-found: error
+
+# Per-site bandwidth-aware selection build.

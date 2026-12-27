@@ -1,0 +1,29 @@
+name: cleanup-runs
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [fork-build]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete old workflow runs, keep the latest fork-build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SELF: ${{ github.run_id }}
+        run: |
+          keep=$(gh api "repos/$REPO/actions/workflows/fork-build.yaml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+          echo "keeping fork-build run: $keep"
+          gh api "repos/$REPO/actions/runs?per_page=100" --paginate --jq '.workflow_runs[].id' | while read -r id; do
+            if [ "$id" != "$SELF" ] && [ "$id" != "$keep" ]; then
+              gh api -X DELETE "repos/$REPO/actions/runs/$id" >/dev/null 2>&1 && echo "deleted $id" || echo "skip $id"
+            fi
+          done

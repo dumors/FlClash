@@ -78,6 +78,8 @@ abstract class ProxyGroup with _$ProxyGroup {
     @JsonKey(name: 'exclude-type') String? excludeType,
     @JsonKey(name: 'expected-status') String? expectedStatus,
     int? tolerance,
+    @JsonKey(name: 'bandwidth-url') String? bandwidthUrl,
+    @JsonKey(name: 'bandwidth-candidates') int? bandwidthCandidates,
     @JsonKey(name: 'policy-priority') String? policyPriority,
     LoadBalanceStrategy? strategy,
     @JsonKey(name: 'hash-key') String? hashKey,
@@ -128,6 +130,12 @@ extension ProxyGroupExt on ProxyGroup {
       if ((type == GroupType.URLTest || type == GroupType.Smart) &&
           tolerance != null)
         'tolerance': tolerance,
+      if ((type == GroupType.URLTest || type == GroupType.Smart) &&
+          bandwidthUrl?.isNotEmpty == true)
+        'bandwidth-url': bandwidthUrl,
+      if ((type == GroupType.URLTest || type == GroupType.Smart) &&
+          bandwidthCandidates != null)
+        'bandwidth-candidates': bandwidthCandidates,
       if (type == GroupType.Smart && policyPriority?.isNotEmpty == true)
         'policy-priority': policyPriority,
       if (type == GroupType.Selector && defaultSelected?.isNotEmpty == true)
@@ -204,6 +212,7 @@ const proxyGroupTextKeys = [
   'expected-status',
   'hash-key',
   'policy-priority',
+  'bandwidth-url',
   'default-selected',
   'empty-fallback',
   'icon',

@@ -103,15 +103,16 @@ MergedProfileTemplate? buildMergedProfileTemplate({
     ProxyGroup(
       id: snowflake.id,
       name: autoSelect,
-      // Url-test sticks to one winner; the smart group kept rotating the
-      // exit address every few seconds on relay-heavy subscriptions.
-      type: GroupType.URLTest,
+      // Smart remembers the best node per site and ejects failures; the
+      // bandwidth probe keeps it from settling on a low-delay node whose
+      // throughput cannot carry the site.
+      type: GroupType.Smart,
       use: memberLabels,
       url: defaultTestUrl,
-      // A long interval and wide tolerance keep a working node instead of
-      // chasing every small latency win, which drops live connections.
       interval: 600,
-      tolerance: 100,
+      tolerance: 200,
+      bandwidthUrl: 'https://cachefly.cachefly.net/10mb.test',
+      bandwidthCandidates: 3,
       excludeFilter: r'(?i)剩余|到期|过期|重置|官网|订阅|流量|traffic|expire|reset|official',
     ),
     for (final name in _serviceGroups.keys)

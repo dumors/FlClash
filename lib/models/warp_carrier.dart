@@ -37,7 +37,7 @@ const warpEndpoints = <(String, int)>[
 ];
 
 bool isWarpCarrierProxyName(String name) =>
-    RegExp('^$warpCarrierProxyPrefix\\d+\$').hasMatch(name);
+    RegExp('^$warpCarrierProxyPrefix(H[23] )?\\d+\$').hasMatch(name);
 
 List<String> warpCarrierProxyNames(int count) => [
   for (var index = 1; index <= count; index++) '$warpCarrierProxyPrefix$index',
@@ -418,4 +418,343 @@ List<int> _encodeLittleEndian(BigInt value) {
     rest >>= 8;
   }
   return bytes;
+}
+
+const _masqueEdgePublicKey =
+    'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEIaU7MToJm9NKp8YfGxR6r+/h4mcG7SxI8tsW8OR1A5tv/zCzVbCRRh2t87/kxnP6lAy0lkr7qYwu+ox+k3dr6w==';
+
+/// MASQUE endpoints: H2 rides TCP (443 first), H3 rides QUIC/UDP.
+const warpMasqueH2Endpoints = <(String, int)>[
+  ('162.159.198.2', 443),
+  ('162.159.199.2', 443),
+  ('162.159.198.3', 8443),
+  ('162.159.199.3', 443),
+];
+const warpMasqueH3Endpoints = <(String, int)>[
+  ('162.159.198.1', 443),
+  ('162.159.199.1', 443),
+  ('162.159.198.2', 500),
+  ('162.159.199.2', 1701),
+];
+
+/// A registered WARP MASQUE device, cached across merges.
+class WarpMasqueDevice {
+  const WarpMasqueDevice({
+    required this.privateKey,
+    required this.serverPublicKey,
+    required this.ipv4,
+    required this.ipv6,
+    required this.deviceId,
+    required this.token,
+    required this.registeredAt,
+  });
+
+  final String privateKey;
+  final String serverPublicKey;
+  final String ipv4;
+  final String ipv6;
+  final String deviceId;
+  final String token;
+  final DateTime registeredAt;
+
+  bool get isStale =>
+      DateTime.now().difference(registeredAt) > const Duration(days: 30);
+
+  Map<String, dynamic> toJson() => {
+    'privateKey': privateKey,
+    'serverPublicKey': serverPublicKey,
+    'ipv4': ipv4,
+    'ipv6': ipv6,
+    'deviceId': deviceId,
+    'token': token,
+    'registeredAt': registeredAt.toIso8601String(),
+  };
+
+  static WarpMasqueDevice? fromJson(Object? json) {
+    if (json is! Map) {
+      return null;
+    }
+    final privateKey = json['privateKey'];
+    final ipv4 = json['ipv4'];
+    final registeredAt = DateTime.tryParse('${json['registeredAt']}');
+    if (privateKey is! String || ipv4 is! String || registeredAt == null) {
+      return null;
+    }
+    return WarpMasqueDevice(
+      privateKey: privateKey,
+      serverPublicKey: json['serverPublicKey'] is String
+          ? json['serverPublicKey'] as String
+          : _masqueEdgePublicKey,
+      ipv4: ipv4,
+      ipv6: json['ipv6'] is String ? json['ipv6'] as String : '',
+      deviceId: json['deviceId'] is String ? json['deviceId'] as String : '',
+      token: json['token'] is String ? json['token'] as String : '',
+      registeredAt: registeredAt,
+    );
+  }
+}
+
+/// Registers a MASQUE device: a throwaway WireGuard registration,
+/// then a PATCH converting it to secp256r1/masque, as the official
+/// client does when it switches tunnel type.
+Future<WarpMasqueDevice> registerMasqueDevice(
+  WarpHttp http, {
+  List<int>? privateKeyBytes,
+  DateTime? now,
+}) async {
+  final registeredAt = now ?? DateTime.now();
+  final throwaway = await registerWarpDevice(http, now: registeredAt);
+  final random = Random.secure();
+  var scalar =
+      privateKeyBytes ?? List<int>.generate(32, (_) => random.nextInt(256));
+  while (_p256Scalar(scalar) == BigInt.zero) {
+    scalar = List<int>.generate(32, (_) => random.nextInt(256));
+  }
+  final keyPair = p256KeyPair(scalar);
+  Object? lastError;
+  for (final version in _registrationVersions) {
+    try {
+      final response = await http(
+        'PATCH',
+        'https://api.cloudflareclient.com/$version/reg/${throwaway.deviceId}',
+        {
+          'CF-Client-Version': 'a-6.35-4471',
+          'User-Agent': 'WARP for Android',
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ${throwaway.token}',
+        },
+        json.encode({
+          'key': keyPair.spki,
+          'key_type': 'secp256r1',
+          'tunnel_type': 'masque',
+        }),
+      );
+      if (_isRateLimited(response)) {
+        lastError = WarpRegistrationException('rate limited on $version');
+        continue;
+      }
+      final device = _masqueFromRegistration(
+        response,
+        privateKey: keyPair.sec1,
+        registeredAt: registeredAt,
+      );
+      if (device != null) {
+        return device;
+      }
+      lastError = WarpRegistrationException(
+        'masque conversion $version answered ${response.status}',
+      );
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw WarpRegistrationException('MASQUE registration failed: $lastError');
+}
+
+WarpMasqueDevice? _masqueFromRegistration(
+  WarpHttpResponse response, {
+  required String privateKey,
+  required DateTime registeredAt,
+}) {
+  if (response.status < 200 || response.status >= 300) {
+    return null;
+  }
+  final Object? decoded;
+  try {
+    decoded = json.decode(response.body);
+  } on FormatException {
+    return null;
+  }
+  if (decoded is! Map) {
+    return null;
+  }
+  final config = decoded['config'];
+  if (config is! Map) {
+    return null;
+  }
+  final addresses = (config['interface'] as Map?)?['addresses'];
+  final ipv4 = addresses is Map ? addresses['v4'] : null;
+  if (ipv4 is! String || ipv4.isEmpty) {
+    return null;
+  }
+  final peers = config['peers'];
+  final peerKey = peers is List && peers.isNotEmpty && peers.first is Map
+      ? (peers.first as Map)['public_key']
+      : null;
+  return WarpMasqueDevice(
+    privateKey: privateKey,
+    serverPublicKey: peerKey is String && peerKey.isNotEmpty
+        ? peerKey
+              .replaceAll(RegExp(r'-----[^-]+-----'), '')
+              .replaceAll(RegExp(r'\s+'), '')
+        : _masqueEdgePublicKey,
+    ipv4: ipv4,
+    ipv6: addresses is Map && addresses['v6'] is String
+        ? addresses['v6'] as String
+        : '',
+    deviceId: decoded['id'] is String ? decoded['id'] as String : '',
+    token: decoded['token'] is String ? decoded['token'] as String : '',
+    registeredAt: registeredAt,
+  );
+}
+
+/// Slot-named MASQUE definitions for [device], H2 slots then H3.
+List<Map<String, dynamic>> warpMasqueDefinitions(WarpMasqueDevice device) {
+  Map<String, dynamic> node(
+    String name,
+    (String, int) endpoint,
+    String? network,
+  ) => {
+    'name': name,
+    'type': 'masque',
+    'server': endpoint.$1,
+    'port': endpoint.$2,
+    'network': ?network,
+    'uri': 'https://cloudflareaccess.com',
+    'private-key': device.privateKey,
+    'public-key': device.serverPublicKey,
+    'ip': device.ipv4.contains('/') ? device.ipv4 : '${device.ipv4}/32',
+    if (device.ipv6.isNotEmpty)
+      'ipv6': device.ipv6.contains('/') ? device.ipv6 : '${device.ipv6}/128',
+    'congestion-controller': 'bbr',
+    'handshake-timeout': 5,
+    'mtu': 1280,
+    'udp': true,
+    'remote-dns-resolve': true,
+    'dns': ['1.1.1.1', '8.8.8.8'],
+  };
+  return [
+    for (final (index, endpoint) in warpMasqueH2Endpoints.indexed)
+      node('${warpCarrierProxyPrefix}H2 ${index + 1}', endpoint, 'h2'),
+    for (final (index, endpoint) in warpMasqueH3Endpoints.indexed)
+      node('${warpCarrierProxyPrefix}H3 ${index + 1}', endpoint, null),
+  ];
+}
+
+final _p256P = BigInt.parse(
+  'ffffffff00000001000000000000000000000000ffffffffffffffffffffffff',
+  radix: 16,
+);
+final _p256A = _p256P - BigInt.from(3);
+final _p256Gx = BigInt.parse(
+  '6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296',
+  radix: 16,
+);
+final _p256Gy = BigInt.parse(
+  '4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5',
+  radix: 16,
+);
+final _p256N = BigInt.parse(
+  'ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551',
+  radix: 16,
+);
+
+BigInt _p256Scalar(List<int> bytes) {
+  var value = BigInt.zero;
+  for (final byte in bytes) {
+    value = (value << 8) | BigInt.from(byte);
+  }
+  return value % _p256N;
+}
+
+/// P-256 keypair encodings for a 32-byte scalar: SEC1 private key
+/// and SPKI public key, both base64, as Cloudflare expects them.
+({String sec1, String spki}) p256KeyPair(List<int> scalarBytes) {
+  final scalar = _p256Scalar(scalarBytes);
+  final (x, y) = _p256Multiply(scalar);
+  final point = [4, ..._bigEndian32(x), ..._bigEndian32(y)];
+  final seed = _bigEndian32(scalar);
+  final sec1 = [
+    0x30,
+    0x77,
+    0x02,
+    0x01,
+    0x01,
+    0x04,
+    0x20,
+    ...seed,
+    0xa0,
+    0x0a,
+    0x06,
+    0x08,
+    0x2a,
+    0x86,
+    0x48,
+    0xce,
+    0x3d,
+    0x03,
+    0x01,
+    0x07,
+    0xa1,
+    0x44,
+    0x03,
+    0x42,
+    0x00,
+    ...point,
+  ];
+  final spki = [
+    0x30,
+    0x59,
+    0x30,
+    0x13,
+    0x06,
+    0x07,
+    0x2a,
+    0x86,
+    0x48,
+    0xce,
+    0x3d,
+    0x02,
+    0x01,
+    0x06,
+    0x08,
+    0x2a,
+    0x86,
+    0x48,
+    0xce,
+    0x3d,
+    0x03,
+    0x01,
+    0x07,
+    0x03,
+    0x42,
+    0x00,
+    ...point,
+  ];
+  return (sec1: base64.encode(sec1), spki: base64.encode(spki));
+}
+
+List<int> _bigEndian32(BigInt value) {
+  final bytes = Uint8List(32);
+  var rest = value;
+  for (var index = 31; index >= 0; index--) {
+    bytes[index] = (rest & BigInt.from(0xff)).toInt();
+    rest >>= 8;
+  }
+  return bytes;
+}
+
+(BigInt, BigInt) _p256Multiply(BigInt scalar) {
+  (BigInt, BigInt)? result;
+  var addend = (_p256Gx, _p256Gy);
+  var bits = scalar;
+  while (bits > BigInt.zero) {
+    if (bits.isOdd) {
+      result = result == null ? addend : _p256Add(result, addend);
+    }
+    addend = _p256Add(addend, addend);
+    bits >>= 1;
+  }
+  return result!;
+}
+
+(BigInt, BigInt) _p256Add((BigInt, BigInt) p, (BigInt, BigInt) q) {
+  final slope = p == q
+      ? (BigInt.from(3) * p.$1 * p.$1 + _p256A) *
+            (BigInt.two * p.$2).modInverse(_p256P) %
+            _p256P
+      : (q.$2 - p.$2) * (q.$1 - p.$1).modInverse(_p256P) % _p256P;
+  final x = (slope * slope - p.$1 - q.$1) % _p256P;
+  final y = (slope * (p.$1 - x) - p.$2) % _p256P;
+  return (x, y);
 }

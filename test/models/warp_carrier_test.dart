@@ -174,4 +174,103 @@ void main() {
       expect(WarpDevice.fromJson('junk'), isNull);
     });
   });
+
+  group('masque carrier', () {
+    test('p256 scalar one yields the generator point', () {
+      final scalar = List<int>.filled(32, 0)..[31] = 1;
+      final keyPair = p256KeyPair(scalar);
+      final spki = base64.decode(keyPair.spki);
+      expect(spki, hasLength(91));
+      expect(
+        _hexOf(spki.sublist(26)),
+        '046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'
+        '4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5',
+      );
+      final sec1 = base64.decode(keyPair.sec1);
+      expect(sec1, hasLength(121));
+      expect(sec1.sublist(7, 39), scalar);
+      expect(sec1.sublist(56), spki.sublist(26));
+    });
+
+    test('registers via throwaway wireguard then masque patch', () async {
+      final calls = <(String, String, String?)>[];
+      Future<WarpHttpResponse> http(
+        String method,
+        String url,
+        Map<String, String> headers,
+        String? body,
+      ) async {
+        calls.add((method, url, body));
+        if (method == 'POST') {
+          return (status: 200, body: json.encode(_registration()));
+        }
+        final patch = json.decode(body!) as Map<String, dynamic>;
+        expect(patch['key_type'], 'secp256r1');
+        expect(patch['tunnel_type'], 'masque');
+        expect(base64.decode(patch['key'] as String), hasLength(91));
+        expect(headers['Authorization'], 'Bearer token-1');
+        return (
+          status: 200,
+          body: json.encode({
+            'id': 'device-1',
+            'token': 'token-2',
+            'config': {
+              'peers': [
+                {
+                  'public_key':
+                      '-----BEGIN PUBLIC KEY-----\nedge-key\n-----END PUBLIC KEY-----',
+                },
+              ],
+              'interface': {
+                'addresses': {'v4': '172.16.0.2', 'v6': '2606:4700:110::2'},
+              },
+            },
+          }),
+        );
+      }
+
+      final device = await registerMasqueDevice(
+        http,
+        privateKeyBytes: List<int>.filled(32, 7),
+      );
+
+      expect(calls.map((call) => call.$1), ['POST', 'PATCH']);
+      expect(calls.last.$2, contains('/reg/device-1'));
+      expect(device.serverPublicKey, 'edge-key');
+      expect(device.ipv4, '172.16.0.2');
+      expect(base64.decode(device.privateKey), hasLength(121));
+      final restored = WarpMasqueDevice.fromJson(device.toJson());
+      expect(restored?.privateKey, device.privateKey);
+    });
+
+    test('builds h2 then h3 slots', () {
+      final device = WarpMasqueDevice(
+        privateKey: 'sec1',
+        serverPublicKey: 'edge',
+        ipv4: '172.16.0.2',
+        ipv6: '2606:4700:110::2',
+        deviceId: 'd',
+        token: 't',
+        registeredAt: DateTime(2026),
+      );
+      final definitions = warpMasqueDefinitions(device);
+
+      expect(definitions, hasLength(8));
+      expect(definitions.first['name'], 'WARP H2 1');
+      expect(definitions.first['type'], 'masque');
+      expect(definitions.first['network'], 'h2');
+      expect(definitions.first['server'], '162.159.198.2');
+      expect(definitions.first['port'], 443);
+      expect(definitions.first['ip'], '172.16.0.2/32');
+      expect(definitions.first['ipv6'], '2606:4700:110::2/128');
+      expect(definitions[4]['name'], 'WARP H3 1');
+      expect(definitions[4].containsKey('network'), isFalse);
+      expect(
+        definitions.every(
+          (definition) => isWarpCarrierProxyName(definition['name'] as String),
+        ),
+        isTrue,
+      );
+    });
+  });
 }

@@ -172,14 +172,15 @@ void main() {
     final proxies = await testDatabase.customProxiesDao.query().get();
     expect(
       proxies.where((proxy) => isWarpCarrierProxyName(proxy.name)),
-      hasLength(warpCarrierProxyCount),
+      hasLength(warpCarrierProxyCount + 8),
     );
     final dialers = await testDatabase.proxyDialersDao.query(id!).get();
     expect(dialers.map((dialer) => dialer.target).toSet(), {'WARP 前置'});
     final groups = await testDatabase.proxyGroupsDao.query(id).get();
     final carrier = groups.firstWhere((group) => group.name == 'WARP 前置');
-    expect(carrier.proxies!.last, currentAppLocalizations.autoSelect);
+    expect(carrier.proxies!.first, currentAppLocalizations.autoSelect);
     expect(await preferences.getWarpDevice(), isNotNull);
+    expect(await preferences.getWarpMasqueDevice(), isNotNull);
   });
 
   test('a failed home-exit fetch creates nothing', () async {

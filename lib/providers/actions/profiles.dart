@@ -431,46 +431,83 @@ class ProfilesAction extends _$ProfilesAction {
     WarpHttp? warpHttp,
     void Function()? onDegraded,
   ) async {
+    WarpHttp httpFor(bool direct) {
+      return (method, url, headers, body) async {
+        final response = await request.sendJson(
+          method,
+          url,
+          headers: headers,
+          body: body,
+          direct: direct,
+        );
+        return (status: response.statusCode ?? 0, body: response.data ?? '');
+      };
+    }
+
+    final attempts = warpHttp != null
+        ? [warpHttp]
+        : [httpFor(false), httpFor(true)];
+    final definitions = <Map<String, dynamic>>[];
     try {
       final cached = WarpDevice.fromJson(await preferences.getWarpDevice());
       if (cached != null && !cached.isStale) {
-        return warpCarrierDefinitions(cached);
-      }
-      WarpHttp httpFor(bool direct) {
-        return (method, url, headers, body) async {
-          final response = await request.sendJson(
-            method,
-            url,
-            headers: headers,
-            body: body,
-            direct: direct,
-          );
-          return (status: response.statusCode ?? 0, body: response.data ?? '');
-        };
-      }
-
-      final attempts = warpHttp != null
-          ? [warpHttp]
-          : [httpFor(false), httpFor(true)];
-      Object? lastError;
-      for (final http in attempts) {
-        try {
-          final device = await registerWarpDevice(http);
-          await preferences.saveWarpDevice(device.toJson());
-          return warpCarrierDefinitions(device);
-        } catch (e) {
-          lastError = e;
+        definitions.addAll(warpCarrierDefinitions(cached));
+      } else {
+        Object? lastError;
+        for (final http in attempts) {
+          try {
+            final device = await registerWarpDevice(http);
+            await preferences.saveWarpDevice(device.toJson());
+            definitions.addAll(warpCarrierDefinitions(device));
+            break;
+          } catch (e) {
+            lastError = e;
+          }
+        }
+        if (definitions.isEmpty) {
+          throw StateError('WARP registration failed: $lastError');
         }
       }
-      throw StateError('WARP registration failed: $lastError');
     } catch (e) {
       commonPrint.log(
         'warp carrier degraded: ${compactError(e)}',
         logLevel: LogLevel.warning,
       );
-      onDegraded?.call();
-      return const [];
     }
+    try {
+      final cached = WarpMasqueDevice.fromJson(
+        await preferences.getWarpMasqueDevice(),
+      );
+      if (cached != null && !cached.isStale) {
+        definitions.addAll(warpMasqueDefinitions(cached));
+      } else {
+        Object? lastError;
+        var registered = false;
+        for (final http in attempts) {
+          try {
+            final device = await registerMasqueDevice(http);
+            await preferences.saveWarpMasqueDevice(device.toJson());
+            definitions.addAll(warpMasqueDefinitions(device));
+            registered = true;
+            break;
+          } catch (e) {
+            lastError = e;
+          }
+        }
+        if (!registered) {
+          throw StateError('MASQUE registration failed: $lastError');
+        }
+      }
+    } catch (e) {
+      commonPrint.log(
+        'masque carrier degraded: ${compactError(e)}',
+        logLevel: LogLevel.warning,
+      );
+    }
+    if (definitions.isEmpty) {
+      onDegraded?.call();
+    }
+    return definitions;
   }
 
   /// Fresh volunteers once the list is six hours old; failures throw for

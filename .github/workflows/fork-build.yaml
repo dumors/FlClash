@@ -14,6 +14,7 @@ on:
     paths:
       - .github/workflows/fork-build.yaml
       - 'lib/**'
+      - 'concord'
       - 'arb/**'
       - 'android/**'
       - 'windows/**'

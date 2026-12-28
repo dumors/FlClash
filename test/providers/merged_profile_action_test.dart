@@ -67,7 +67,7 @@ void main() {
     expect(rules, hasLength(30));
   });
 
-  test('home exit slots persist and dial through auto-select', () async {
+  test('home exit slots dial through auto-select', () async {
     final testDatabase = useTestDatabase();
     await mockPreferences();
     final panel = Profile.normal(
@@ -107,7 +107,8 @@ void main() {
     final groups = await testDatabase.proxyGroupsDao.query(id).get();
     expect(groups.map((group) => group.name), contains('家宽出口'));
     final rules = await testDatabase.rulesDao.queryProfileRules(id).get();
-    expect(rules.where((rule) => rule.ruleTarget == '家宽出口'), hasLength(2));
+    // Copilot and, with no plain region node on file, Gemini too.
+    expect(rules.where((rule) => rule.ruleTarget == '家宽出口'), hasLength(4));
     expect(await preferences.getHomeExitFetchedAt(), isNotNull);
 
     // A fresh list is not fetched again on the auto-update sweep.

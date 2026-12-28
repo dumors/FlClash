@@ -111,7 +111,9 @@ void main() {
       ]);
       expect(groups['家宽出口']!.type, GroupType.Fallback);
       expect(groups['家宽出口']!.proxies, ['家宽 1', '家宽 2']);
-      expect(groups['家宽出口']!.interval, 600);
+      expect(groups['家宽出口']!.interval, 300);
+      expect(groups['家宽出口']!.lazy, isFalse);
+      expect(groups['家宽出口']!.timeout, 30000);
       expect(groups['AI 地区优选']!.type, GroupType.Smart);
       expect(groups['AI 地区优选']!.use, ['PANEL', 'muse']);
       expect(groups['AI 地区优选']!.filter, aiRegionFilter);
@@ -154,7 +156,7 @@ void main() {
       expect(template.rules[gemini].ruleTarget, 'AI');
     });
 
-    test('without region nodes AI defaults to auto-select', () {
+    test('without plain region nodes gemini takes the home exits too', () {
       final template = buildMergedProfileTemplate(
         subscriptions: [_subscription('PANEL'), _subscription('muse')],
         autoSelectName: '自动选择',
@@ -168,8 +170,57 @@ void main() {
       expect(template.selectedMap['AI'], '自动选择');
       expect(
         template.rules.where((rule) => rule.ruleTarget == '家宽出口'),
-        hasLength(2),
+        hasLength(4),
       );
+      final gemini = template.rules.indexWhere(
+        (rule) => rule.content == 'gemini.google.com',
+      );
+      expect(template.rules[gemini].ruleTarget, '家宽出口');
+      final chatgpt = template.rules.indexWhere(
+        (rule) => rule.content == 'chatgpt.com',
+      );
+      expect(template.rules[chatgpt].ruleTarget, 'AI');
+    });
+
+    test('front group only over plain nodes, else dialer stays auto', () {
+      MergedProfileTemplate templateFor(MergedFrontTier tier) =>
+          buildMergedProfileTemplate(
+            subscriptions: [_subscription('PANEL'), _subscription('muse')],
+            autoSelectName: '自动选择',
+            nodeSelectName: '节点选择',
+            homeProxyNames: ['家宽 1'],
+            frontTier: tier,
+          )!;
+
+      final plain = templateFor(MergedFrontTier.plain);
+      expect(plain.frontGroupName, '前置通道');
+      final front = plain.groups.firstWhere((group) => group.name == '前置通道');
+      expect(front.type, GroupType.URLTest);
+      expect(front.use, ['PANEL', 'muse']);
+      expect(front.excludeFilter, contains('edgetunnel'));
+      expect(front.lazy, isFalse);
+
+      for (final tier in [
+        MergedFrontTier.cfClass,
+        MergedFrontTier.workerOnly,
+        MergedFrontTier.none,
+      ]) {
+        final template = templateFor(tier);
+        expect(template.frontGroupName, isNull, reason: '$tier');
+        expect(
+          template.groups.map((group) => group.name),
+          isNot(contains('前置通道')),
+          reason: '$tier',
+        );
+      }
+
+      final noHome = buildMergedProfileTemplate(
+        subscriptions: [_subscription('PANEL'), _subscription('muse')],
+        autoSelectName: '自动选择',
+        nodeSelectName: '节点选择',
+        frontTier: MergedFrontTier.plain,
+      )!;
+      expect(noHome.frontGroupName, isNull);
     });
 
     test('without home exits copilot falls to the AI group', () {
@@ -237,18 +288,48 @@ void main() {
       }
     });
 
-    test('reads node names out of a subscription config', () {
-      expect(
-        hasAiRegionProxyNames(
-          'proxies:\n  - {name: 香港01, type: ss}\n  - {name: 日本01, type: ss}\n',
-        ),
-        isTrue,
+    test('cloudflare-class names are not region nodes', () {
+      for (final name in [
+        '[edgetunnel(1)] JP 电信优选[cf.example.xyz]',
+        '[muse] JP 电信优选[jellyfin.example.cc]',
+        '[CFNext(1)] JP 电信优选[cf.example.moe]',
+        'JP WARP 01',
+        'Tokyo cloudflare',
+      ]) {
+        expect(isAiRegionProxyName(name), isFalse, reason: name);
+        expect(isCfClassProxyName(name), isTrue, reason: name);
+      }
+      expect(isCfClassProxyName('[muse] JP-01'), isFalse);
+      expect(isCfClassProxyName('Frankfurt-01'), isFalse);
+    });
+
+    test('scan reads region and front tier out of a config', () {
+      final plain = scanMergedProxyNames(
+        'proxies:\n  - {name: 香港01, type: ss}\n  - {name: 日本01, type: ss}\n',
       );
-      expect(
-        hasAiRegionProxyNames('proxies:\n  - {name: 香港01, type: ss}\n'),
-        isFalse,
+      expect(plain.aiRegion, isTrue);
+      expect(plain.front, MergedFrontTier.plain);
+
+      final allCf = scanMergedProxyNames(
+        'proxies:\n'
+        '  - {name: "[edgetunnel] JP 电信优选[cf.example.moe]", type: vless}\n'
+        '  - {name: "[muse] JP 电信优选[jellyfin.example.cc]", type: vless}\n',
       );
-      expect(hasAiRegionProxyNames('not: [valid'), isFalse);
+      expect(allCf.aiRegion, isFalse);
+      expect(allCf.front, MergedFrontTier.cfClass);
+
+      final workerOnly = scanMergedProxyNames(
+        'proxies:\n  - {name: "[edgetunnel] JP 01", type: vless}\n',
+      );
+      expect(workerOnly.front, MergedFrontTier.workerOnly);
+
+      expect(scanMergedProxyNames('not: [valid').front, MergedFrontTier.none);
+      expect(
+        scanMergedProxyNames(
+          'proxies:\n  - {name: 剩余流量 100G, type: ss}\n',
+        ).front,
+        MergedFrontTier.none,
+      );
     });
   });
 }

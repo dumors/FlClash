@@ -18,12 +18,13 @@ const homeExitSources = [
   'https://raw.githubusercontent.com/zjh012600/laobing-homeip/main/mirror/vpngate.csv',
 ];
 
+/// Nearest first: fallback takes the first live slot.
 const _countryRank = [
   'JP',
-  'US',
-  'SG',
   'KR',
   'TW',
+  'SG',
+  'US',
   'AU',
   'CA',
   'GB',
@@ -37,6 +38,12 @@ final _notHome = RegExp(
   caseSensitive: false,
 );
 
+int _portRank(int port) => switch (port) {
+  443 => 0,
+  992 => 1,
+  _ => 2,
+};
+
 bool isHomeExitProxyName(String name) =>
     RegExp('^$homeExitProxyPrefix\\d+\$').hasMatch(name);
 
@@ -49,6 +56,7 @@ class _Volunteer {
     required this.ip,
     required this.country,
     required this.score,
+    required this.speed,
     required this.sessions,
     required this.definition,
   });
@@ -56,10 +64,13 @@ class _Volunteer {
   final String ip;
   final String country;
   final int score;
+  final int speed;
   final int sessions;
   final Map<String, dynamic> definition;
 
   String get subnet => ip.split('.').take(3).join('.');
+
+  int get port => definition['port'] as int;
 }
 
 /// VPNGate CSV as slot-named OpenVPN definitions, best first: countries
@@ -73,7 +84,14 @@ List<Map<String, dynamic>> homeExitDefinitions(String csv) {
       volunteers.add(volunteer);
     }
   }
-  volunteers.sort((a, b) => b.score.compareTo(a.score));
+  volunteers.sort((a, b) {
+    final byPort = _portRank(a.port).compareTo(_portRank(b.port));
+    if (byPort != 0) {
+      return byPort;
+    }
+    final byScore = b.score.compareTo(a.score);
+    return byScore != 0 ? byScore : b.speed.compareTo(a.speed);
+  });
   final byCountry = <String, List<_Volunteer>>{
     for (final country in _countryRank)
       country: [
@@ -151,6 +169,7 @@ _Volunteer? _volunteerOf(String line) {
     ip: fields[1].trim(),
     country: country,
     score: int.tryParse(fields[2].trim()) ?? 0,
+    speed: int.tryParse(fields[4].trim()) ?? 0,
     sessions: sessions,
     definition: definition,
   );
@@ -221,7 +240,7 @@ Map<String, dynamic>? _openVpnDefinition(String config) {
     'comp-lzo': ?value('comp-lzo'),
     'ping': ?int.tryParse(value('ping') ?? ''),
     'ping-restart': ?int.tryParse(value('ping-restart') ?? ''),
-    'handshake-timeout': 20,
+    'handshake-timeout': 30,
   };
 }
 

@@ -34,11 +34,12 @@ String _row({
   int score = 1000,
   String country = 'JP',
   int sessions = 5,
+  int speed = 1000000,
   String operator = 'home user',
   String? config,
 }) {
   final encoded = base64.encode(utf8.encode(config ?? _config()));
-  return 'host,$ip,$score,10,1000000,Country,$country,$sessions,100,10,1000,2days,$operator,msg,$encoded';
+  return 'host,$ip,$score,10,$speed,Country,$country,$sessions,100,10,1000,2days,$operator,msg,$encoded';
 }
 
 void main() {
@@ -67,6 +68,7 @@ void main() {
       expect(definition['comp-lzo'], 'adaptive');
       expect(definition['ping'], 10);
       expect(definition['ping-restart'], 60);
+      expect(definition['handshake-timeout'], 30);
     });
 
     test('rejects udp, academic, unsupported, busy and ca-less rows', () {
@@ -111,6 +113,50 @@ void main() {
         [for (final definition in definitions) definition['name']],
         ['家宽 1', '家宽 2', '家宽 3'],
       );
+    });
+
+    test('prefers port 443, then 992, over score within a country', () {
+      final csv = [
+        _row(
+          ip: '203.0.113.1',
+          score: 900,
+          config: _config(remote: '203.0.113.1 1194'),
+        ),
+        _row(
+          ip: '192.0.2.1',
+          score: 100,
+          config: _config(remote: '192.0.2.1 443'),
+        ),
+        _row(
+          ip: '198.51.100.1',
+          score: 500,
+          config: _config(remote: '198.51.100.1 992'),
+        ),
+      ].join('\n');
+
+      expect(
+        [for (final d in homeExitDefinitions(csv)) d['port']],
+        [443, 992, 1194],
+      );
+    });
+
+    test('speed breaks score ties within a country', () {
+      final csv = [
+        _row(
+          ip: '203.0.113.1',
+          score: 500,
+          speed: 100,
+          config: _config(remote: '203.0.113.1 443'),
+        ),
+        _row(
+          ip: '192.0.2.1',
+          score: 500,
+          speed: 900,
+          config: _config(remote: '192.0.2.1 443'),
+        ),
+      ].join('\n');
+
+      expect(homeExitDefinitions(csv).first['server'], '192.0.2.1');
     });
 
     test('caps the slots at ten', () {

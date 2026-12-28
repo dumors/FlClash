@@ -272,6 +272,7 @@ class ProfilesAction extends _$ProfilesAction {
     final definitions = homeExit
         ? await _fetchHomeExitDefinitions(homeExitFetch)
         : const <Map<String, dynamic>>[];
+    final scan = await _scanSubscriptions(subscriptions);
     final template = buildMergedProfileTemplate(
       subscriptions: subscriptions,
       autoSelectName: appLocalizations.autoSelect,
@@ -279,7 +280,8 @@ class ProfilesAction extends _$ProfilesAction {
       homeProxyNames: [
         for (final definition in definitions) definition['name'] as String,
       ],
-      hasAiRegionNodes: await _hasAiRegionNodes(subscriptions),
+      hasAiRegionNodes: scan.aiRegion,
+      frontTier: scan.front,
     );
     if (template == null) {
       return null;
@@ -299,27 +301,37 @@ class ProfilesAction extends _$ProfilesAction {
     ref.read(profileRulesProvider(profile.id).notifier).setAll(template.rules);
     if (homeProxies.isNotEmpty) {
       ref.read(proxyDialersProvider(profile.id).notifier).setAll({
-        for (final proxy in homeProxies) proxy.id: template.autoSelectGroupName,
+        for (final proxy in homeProxies)
+          proxy.id: template.frontGroupName ?? template.autoSelectGroupName,
       });
     }
     return profile.id;
   }
 
-  Future<bool> _hasAiRegionNodes(List<Profile> subscriptions) async {
+  Future<MergedProxyScan> _scanSubscriptions(
+    List<Profile> subscriptions,
+  ) async {
+    var aiRegion = false;
+    var front = MergedFrontTier.none;
     for (final subscription in subscriptions) {
       try {
         final file = await subscription.file;
         if (!await file.exists()) {
           continue;
         }
-        if (await compute(hasAiRegionProxyNames, await file.readAsString())) {
-          return true;
+        final scan = await compute(
+          scanMergedProxyNames,
+          await file.readAsString(),
+        );
+        aiRegion = aiRegion || scan.aiRegion;
+        if (scan.front.index > front.index) {
+          front = scan.front;
         }
       } catch (_) {
         continue;
       }
     }
-    return false;
+    return (aiRegion: aiRegion, front: front);
   }
 
   Future<List<Map<String, dynamic>>> _fetchHomeExitDefinitions(

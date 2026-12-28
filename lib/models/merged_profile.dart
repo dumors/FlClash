@@ -18,11 +18,27 @@ typedef MergedProfileTemplate = ({
   String? homeGroupName,
   String autoSelectGroupName,
   String? aiRegionGroupName,
+  String? frontGroupName,
 });
 
 const aiRegionGroupName = 'AI 地区优选';
+const frontGroupName = '前置通道';
+
+/// Cleanest front transport on offer, best last.
+enum MergedFrontTier { none, workerOnly, cfClass, plain }
 
 const _junkFilter = r'(?i)剩余|到期|过期|重置|官网|订阅|流量|traffic|expire|reset|official';
+
+/// Cloudflare-fronted nodes exit through WARP whatever region the name claims.
+const _cfClassWords = r'edgetunnel|cfnext|优选|warp|cloudflare|cf\.';
+const _workerWords = r'edgetunnel|cfnext';
+const cfClassFilter = '(?i)$_cfClassWords';
+
+final _junkPattern = RegExp(_junkFilter.substring(4), caseSensitive: false);
+final _cfClassPattern = RegExp(_cfClassWords, caseSensitive: false);
+final _workerPattern = RegExp(_workerWords, caseSensitive: false);
+
+bool isCfClassProxyName(String name) => _cfClassPattern.hasMatch(name);
 
 /// Regions the AI services accept; they refuse by region, not address
 /// type, so the AI group picks from nodes naming these alone.
@@ -41,7 +57,7 @@ const _aiExcludedCodes = r'\b(?:HK|CN|RU)\b';
 
 const aiRegionFilter = '(?i)$_aiRegionWords|(?-i:$_aiRegionCodes)';
 const aiRegionExcludeFilter =
-    '$_junkFilter|(?i)$_aiExcludedWords|(?-i:$_aiExcludedCodes)';
+    '$_junkFilter|$cfClassFilter|(?i)$_aiExcludedWords|(?-i:$_aiExcludedCodes)';
 
 final _aiRegionWordPattern = RegExp(_aiRegionWords, caseSensitive: false);
 final _aiRegionCodePattern = RegExp(_aiRegionCodes);
@@ -49,7 +65,8 @@ final _aiExcludedWordPattern = RegExp(_aiExcludedWords, caseSensitive: false);
 final _aiExcludedCodePattern = RegExp(_aiExcludedCodes);
 
 bool isAiRegionProxyName(String name) {
-  if (_aiExcludedWordPattern.hasMatch(name) ||
+  if (isCfClassProxyName(name) ||
+      _aiExcludedWordPattern.hasMatch(name) ||
       _aiExcludedCodePattern.hasMatch(name)) {
     return false;
   }
@@ -57,26 +74,46 @@ bool isAiRegionProxyName(String name) {
       _aiRegionCodePattern.hasMatch(name);
 }
 
-bool hasAiRegionProxyNames(String content) {
+typedef MergedProxyScan = ({bool aiRegion, MergedFrontTier front});
+
+MergedProxyScan scanMergedProxyNames(String content) {
+  const none = (aiRegion: false, front: MergedFrontTier.none);
   final Object? parsed;
   try {
     parsed = loadPlainYaml(content);
   } catch (_) {
-    return false;
+    return none;
   }
   if (parsed is! Map) {
-    return false;
+    return none;
   }
   final proxies = parsed['proxies'];
   if (proxies is! List) {
-    return false;
+    return none;
   }
-  return proxies.any(
-    (proxy) =>
-        proxy is Map &&
-        proxy['name'] is String &&
-        isAiRegionProxyName(proxy['name'] as String),
-  );
+  var aiRegion = false;
+  var front = MergedFrontTier.none;
+  for (final proxy in proxies) {
+    if (proxy is! Map || proxy['name'] is! String) {
+      continue;
+    }
+    final name = proxy['name'] as String;
+    if (_junkPattern.hasMatch(name)) {
+      continue;
+    }
+    if (isAiRegionProxyName(name)) {
+      aiRegion = true;
+    }
+    final tier = !isCfClassProxyName(name)
+        ? MergedFrontTier.plain
+        : !_workerPattern.hasMatch(name)
+        ? MergedFrontTier.cfClass
+        : MergedFrontTier.workerOnly;
+    if (tier.index > front.index) {
+      front = tier;
+    }
+  }
+  return (aiRegion: aiRegion, front: front);
 }
 
 /// Copilot alone refuses datacenter exits, so it alone takes home exits.
@@ -84,6 +121,8 @@ const _copilotRules = [
   'DOMAIN-SUFFIX,copilot.microsoft.com',
   'DOMAIN-SUFFIX,sydney.bing.com',
 ];
+
+const _geminiRules = ['DOMAIN,gemini.google.com', 'DOMAIN,aistudio.google.com'];
 
 // Per-service selectors default to the smart auto-select, which remembers
 // the best node per site; pinning one to a subscription overrides that
@@ -103,8 +142,6 @@ const _serviceGroups = <String, List<String>>{
     'DOMAIN-SUFFIX,oaiusercontent.com',
     'DOMAIN-SUFFIX,anthropic.com',
     'DOMAIN-SUFFIX,claude.ai',
-    'DOMAIN,gemini.google.com',
-    'DOMAIN,aistudio.google.com',
   ],
   'Streaming': [
     'DOMAIN-SUFFIX,netflix.com',
@@ -129,6 +166,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
   required String nodeSelectName,
   List<String> homeProxyNames = const [],
   bool hasAiRegionNodes = false,
+  MergedFrontTier frontTier = MergedFrontTier.none,
 }) {
   final memberLabels = _memberLabels(subscriptions);
   if (memberLabels.length < 2) {
@@ -154,6 +192,10 @@ MergedProfileTemplate? buildMergedProfileTemplate({
   };
   final homeGroup = homeProxyNames.isEmpty ? null : freeName(homeExitGroupName);
   final aiRegionGroup = hasAiRegionNodes ? freeName(aiRegionGroupName) : null;
+  // Cloudflare-class alone would only duplicate auto-select.
+  final frontGroup = homeProxyNames.isNotEmpty && frontTier == .plain
+      ? freeName(frontGroupName)
+      : null;
   final groups = <ProxyGroup>[
     ProxyGroup(
       id: snowflake.id,
@@ -163,6 +205,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
       defaultSelected: autoSelect,
     ),
     _smartGroup(autoSelect, memberLabels),
+    if (frontGroup != null) _frontGroup(frontGroup, memberLabels),
     if (aiRegionGroup != null)
       _smartGroup(
         aiRegionGroup,
@@ -177,9 +220,9 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         type: GroupType.Fallback,
         proxies: homeProxyNames,
         url: defaultTestUrl,
-        interval: 600,
-        lazy: true,
-        timeout: 15000,
+        interval: 300,
+        lazy: false,
+        timeout: 30000,
       ),
     for (final name in _serviceGroups.keys)
       ProxyGroup(
@@ -211,6 +254,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
     nodeSelect: nodeSelect,
     serviceNames: serviceNames,
     homeGroup: homeGroup,
+    geminiHome: homeGroup != null && aiRegionGroup == null,
   );
   return (
     groups: groups,
@@ -235,6 +279,22 @@ MergedProfileTemplate? buildMergedProfileTemplate({
     homeGroupName: homeGroup,
     autoSelectGroupName: autoSelect,
     aiRegionGroupName: aiRegionGroup,
+    frontGroupName: frontGroup,
+  );
+}
+
+ProxyGroup _frontGroup(String name, List<String> memberLabels) {
+  return ProxyGroup(
+    id: snowflake.id,
+    name: name,
+    type: GroupType.URLTest,
+    use: memberLabels,
+    url: defaultTestUrl,
+    interval: 300,
+    tolerance: 100,
+    lazy: false,
+    timeout: 10000,
+    excludeFilter: '$_junkFilter|$cfClassFilter',
   );
 }
 
@@ -264,6 +324,7 @@ List<Rule> _mergedRules({
   required String nodeSelect,
   required Map<String, String> serviceNames,
   required String? homeGroup,
+  required bool geminiHome,
 }) {
   return [
     for (final raw in [
@@ -273,6 +334,8 @@ List<Rule> _mergedRules({
       'GEOIP,CN,DIRECT,no-resolve',
       for (final domain in _copilotRules)
         '$domain,${homeGroup ?? serviceNames['AI']}',
+      for (final domain in _geminiRules)
+        '$domain,${geminiHome ? homeGroup : serviceNames['AI']}',
       for (final entry in _serviceGroups.entries)
         for (final domain in entry.value) '$domain,${serviceNames[entry.key]}',
       'MATCH,$nodeSelect',

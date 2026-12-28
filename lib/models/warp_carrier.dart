@@ -25,6 +25,11 @@ const _registrationVersions = [
 /// the carrier race picks whichever this ISP treats best.
 const warpEndpoints = <(String, int)>[
   ('162.159.192.1', 2408),
+  ('162.159.193.1', 2408),
+  ('162.159.192.2', 2408),
+  ('162.159.193.2', 2408),
+  ('162.159.192.3', 2408),
+  ('162.159.193.3', 2408),
   ('162.159.193.1', 500),
   ('162.159.195.1', 1701),
   ('188.114.96.1', 4500),
@@ -54,12 +59,7 @@ const warpEndpoints = <(String, int)>[
   ('188.114.99.5', 1701),
   ('162.159.192.8', 4443),
   ('162.159.193.8', 8443),
-  ('162.159.195.8', 8095),
   ('188.114.96.8', 2408),
-  ('188.114.97.8', 500),
-  ('188.114.98.8', 1701),
-  ('188.114.99.8', 4500),
-  ('8.6.112.1', 2408),
 ];
 
 bool isWarpCarrierProxyName(String name) =>
@@ -308,6 +308,8 @@ WarpDevice? _deviceFromRegistration(
 }
 
 /// Slot-named WireGuard definitions for [device], one per endpoint.
+/// The first six are the official client's own endpoints, plain;
+/// the rest carry Amnezia junk for networks that filter WireGuard.
 List<Map<String, dynamic>> warpCarrierDefinitions(WarpDevice device) {
   final names = warpCarrierProxyNames(warpCarrierProxyCount);
   return [
@@ -328,11 +330,11 @@ List<Map<String, dynamic>> warpCarrierDefinitions(WarpDevice device) {
             'port': endpoint.$2,
             'public-key': device.serverPublicKey,
             'reserved': device.reserved,
-            'allowed-ips': ['0.0.0.0/0'],
+            'allowed-ips': ['0.0.0.0/0', if (device.ipv6.isNotEmpty) '::/0'],
             'persistent-keepalive': 25,
           },
         ],
-        'amnezia-wg-option': _amneziaOption(device, endpoint),
+        if (index >= 6) 'amnezia-wg-option': _amneziaOption(device, endpoint),
       },
   ];
 }
@@ -449,18 +451,42 @@ List<int> _encodeLittleEndian(BigInt value) {
 const _masqueEdgePublicKey =
     'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEIaU7MToJm9NKp8YfGxR6r+/h4mcG7SxI8tsW8OR1A5tv/zCzVbCRRh2t87/kxnP6lAy0lkr7qYwu+ox+k3dr6w==';
 
-/// MASQUE endpoints: H2 rides TCP (443 first), H3 rides QUIC/UDP.
-const warpMasqueH2Endpoints = <(String, int)>[
-  ('162.159.198.2', 443),
-  ('162.159.199.2', 443),
-  ('162.159.198.3', 8443),
-  ('162.159.199.3', 443),
-];
+/// MASQUE endpoints as the official client reaches them: H3 (QUIC)
+/// answers only on 162.159.198.1/.2, across the fallback ports;
+/// H2 (TCP) answers across the whole 162.159.198.0/24, so its
+/// slots spread over last octets. The carrier race picks whichever
+/// endpoint and port this ISP treats best.
 const warpMasqueH3Endpoints = <(String, int)>[
   ('162.159.198.1', 443),
-  ('162.159.199.1', 443),
+  ('162.159.198.2', 443),
+  ('162.159.198.1', 500),
+  ('162.159.198.2', 1701),
+  ('162.159.198.1', 4500),
+  ('162.159.198.2', 4443),
+  ('162.159.198.1', 8443),
+  ('162.159.198.2', 8095),
+  ('162.159.198.1', 1701),
   ('162.159.198.2', 500),
-  ('162.159.199.2', 1701),
+  ('162.159.198.1', 4443),
+  ('162.159.198.2', 4500),
+  ('162.159.198.1', 8095),
+  ('162.159.198.2', 8443),
+];
+const warpMasqueH2Endpoints = <(String, int)>[
+  ('162.159.198.2', 443),
+  ('162.159.198.3', 443),
+  ('162.159.198.5', 443),
+  ('162.159.198.8', 443),
+  ('162.159.198.13', 443),
+  ('162.159.198.21', 443),
+  ('162.159.198.34', 443),
+  ('162.159.198.55', 443),
+  ('162.159.198.89', 443),
+  ('162.159.198.144', 443),
+  ('162.159.198.200', 443),
+  ('162.159.198.254', 443),
+  ('162.159.198.2', 8443),
+  ('162.159.198.3', 8095),
 ];
 
 /// A registered WARP MASQUE device, cached across merges.
@@ -624,18 +650,23 @@ WarpMasqueDevice? _masqueFromRegistration(
   );
 }
 
-/// Slot-named MASQUE definitions for [device], H2 slots then H3.
+/// Slot-named MASQUE definitions for [device], H3 slots then H2,
+/// matching the official client's default and its TCP fallback.
+/// Half the slots carry a plain SNI: the stock MASQUE name is
+/// visible in the ClientHello and some networks throttle it.
 List<Map<String, dynamic>> warpMasqueDefinitions(WarpMasqueDevice device) {
   Map<String, dynamic> node(
     String name,
     (String, int) endpoint,
     String? network,
+    bool plainSni,
   ) => {
     'name': name,
     'type': 'masque',
     'server': endpoint.$1,
     'port': endpoint.$2,
     'network': ?network,
+    if (plainSni) 'sni': 'www.apple.com',
     'uri': 'https://cloudflareaccess.com',
     'private-key': device.privateKey,
     'public-key': device.serverPublicKey,
@@ -650,10 +681,20 @@ List<Map<String, dynamic>> warpMasqueDefinitions(WarpMasqueDevice device) {
     'dns': ['1.1.1.1', '8.8.8.8'],
   };
   return [
-    for (final (index, endpoint) in warpMasqueH2Endpoints.indexed)
-      node('${warpCarrierProxyPrefix}H2 ${index + 1}', endpoint, 'h2'),
     for (final (index, endpoint) in warpMasqueH3Endpoints.indexed)
-      node('${warpCarrierProxyPrefix}H3 ${index + 1}', endpoint, null),
+      node(
+        '${warpCarrierProxyPrefix}H3 ${index + 1}',
+        endpoint,
+        null,
+        index.isOdd,
+      ),
+    for (final (index, endpoint) in warpMasqueH2Endpoints.indexed)
+      node(
+        '${warpCarrierProxyPrefix}H2 ${index + 1}',
+        endpoint,
+        'h2',
+        index.isOdd,
+      ),
   ];
 }
 

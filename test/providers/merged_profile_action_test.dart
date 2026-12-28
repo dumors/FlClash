@@ -172,7 +172,7 @@ void main() {
     final proxies = await testDatabase.customProxiesDao.query().get();
     expect(
       proxies.where((proxy) => isWarpCarrierProxyName(proxy.name)),
-      hasLength(warpCarrierProxyCount + 8),
+      hasLength(warpCarrierProxyCount + 28),
     );
     final dialers = await testDatabase.proxyDialersDao.query(id!).get();
     expect(dialers.map((dialer) => dialer.target).toSet(), {'WARP 前置'});

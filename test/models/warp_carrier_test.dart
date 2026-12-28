@@ -150,7 +150,7 @@ void main() {
       expect(peer['server'], '162.159.192.1');
       expect(peer['port'], 2408);
       expect(peer['reserved'], [1, 2, 3]);
-      expect(peer['allowed-ips'], ['0.0.0.0/0']);
+      expect(peer['allowed-ips'], ['0.0.0.0/0', '::/0']);
       expect(peer['persistent-keepalive'], 25);
       final ports = {
         for (final definition in definitions)
@@ -158,8 +158,16 @@ void main() {
               as Map<String, dynamic>)['port'],
       };
       expect(ports.length, greaterThan(1));
+      expect(
+        definitions
+            .take(6)
+            .every(
+              (definition) => !definition.containsKey('amnezia-wg-option'),
+            ),
+        isTrue,
+      );
       final amnezia =
-          definitions.first['amnezia-wg-option'] as Map<String, dynamic>;
+          definitions[6]['amnezia-wg-option'] as Map<String, dynamic>;
       expect(amnezia['jc'], inInclusiveRange(4, 6));
       expect(amnezia['jmin'], inInclusiveRange(10, 50));
       expect(amnezia['s1'], 0);
@@ -243,7 +251,7 @@ void main() {
       expect(restored?.privateKey, device.privateKey);
     });
 
-    test('builds h2 then h3 slots', () {
+    test('builds h3 then h2 slots', () {
       final device = WarpMasqueDevice(
         privateKey: 'sec1',
         serverPublicKey: 'edge',
@@ -255,16 +263,30 @@ void main() {
       );
       final definitions = warpMasqueDefinitions(device);
 
-      expect(definitions, hasLength(8));
-      expect(definitions.first['name'], 'WARP H2 1');
+      expect(definitions, hasLength(28));
+      expect(definitions.first['name'], 'WARP H3 1');
       expect(definitions.first['type'], 'masque');
-      expect(definitions.first['network'], 'h2');
-      expect(definitions.first['server'], '162.159.198.2');
+      expect(definitions.first.containsKey('network'), isFalse);
+      expect(definitions.first['server'], '162.159.198.1');
       expect(definitions.first['port'], 443);
+      expect(definitions.first.containsKey('sni'), isFalse);
+      expect(definitions[1]['sni'], 'www.apple.com');
       expect(definitions.first['ip'], '172.16.0.2/32');
       expect(definitions.first['ipv6'], '2606:4700:110::2/128');
-      expect(definitions[4]['name'], 'WARP H3 1');
-      expect(definitions[4].containsKey('network'), isFalse);
+      expect(
+        definitions
+            .where((definition) => !definition.containsKey('network'))
+            .every(
+              (definition) =>
+                  definition['server'] == '162.159.198.1' ||
+                  definition['server'] == '162.159.198.2',
+            ),
+        isTrue,
+      );
+      expect(definitions[14]['name'], 'WARP H2 1');
+      expect(definitions[14]['network'], 'h2');
+      expect(definitions[14]['server'], '162.159.198.2');
+      expect(definitions[14]['port'], 443);
       expect(
         definitions.every(
           (definition) => isWarpCarrierProxyName(definition['name'] as String),

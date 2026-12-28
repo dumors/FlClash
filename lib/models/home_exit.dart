@@ -56,7 +56,9 @@ class _Volunteer {
     required this.ip,
     required this.country,
     required this.score,
+    required this.ping,
     required this.speed,
+    required this.publicVpn,
     required this.sessions,
     required this.definition,
   });
@@ -64,7 +66,10 @@ class _Volunteer {
   final String ip;
   final String country;
   final int score;
+  final int ping;
   final int speed;
+  // VPNGate's own public-vpn hosts are datacenter exits, not homes.
+  final bool publicVpn;
   final int sessions;
   final Map<String, dynamic> definition;
 
@@ -89,8 +94,15 @@ List<Map<String, dynamic>> homeExitDefinitions(String csv) {
     if (byPort != 0) {
       return byPort;
     }
+    if (a.publicVpn != b.publicVpn) {
+      return a.publicVpn ? 1 : -1;
+    }
     final byScore = b.score.compareTo(a.score);
-    return byScore != 0 ? byScore : b.speed.compareTo(a.speed);
+    if (byScore != 0) {
+      return byScore;
+    }
+    final bySpeed = b.speed.compareTo(a.speed);
+    return bySpeed != 0 ? bySpeed : a.ping.compareTo(b.ping);
   });
   final byCountry = <String, List<_Volunteer>>{
     for (final country in _countryRank)
@@ -169,7 +181,9 @@ _Volunteer? _volunteerOf(String line) {
     ip: fields[1].trim(),
     country: country,
     score: int.tryParse(fields[2].trim()) ?? 0,
+    ping: int.tryParse(fields[3].trim()) ?? 1 << 30,
     speed: int.tryParse(fields[4].trim()) ?? 0,
+    publicVpn: fields[0].trim().toLowerCase().startsWith('public-vpn'),
     sessions: sessions,
     definition: definition,
   );
@@ -221,6 +235,7 @@ Map<String, dynamic>? _openVpnDefinition(String config) {
   final key = blocks['key'];
   final tlsAuth = blocks['tls-auth'];
   final tlsCrypt = blocks['tls-crypt'];
+  final tlsCryptV2 = blocks['tls-crypt-v2'];
   return {
     'type': 'openvpn',
     'server': remote[0],
@@ -231,9 +246,10 @@ Map<String, dynamic>? _openVpnDefinition(String config) {
     'password': 'vpn',
     'ca': ca,
     if (cert != null && key != null) ...{'cert': cert, 'key': key},
-    'tls-auth': ?tlsAuth,
-    'tls-crypt': ?(tlsAuth == null ? tlsCrypt : null),
-    'key-direction': ?value('key-direction'),
+    'tls-auth': ?(tlsCryptV2 == null ? tlsAuth : null),
+    'tls-crypt': ?(tlsCryptV2 == null && tlsAuth == null ? tlsCrypt : null),
+    'tls-crypt-v2': ?tlsCryptV2,
+    'key-direction': ?(tlsCryptV2 == null ? value('key-direction') : null),
     'cipher': ?value('cipher'),
     'data-ciphers': ?value('data-ciphers')?.split(':'),
     'auth': ?value('auth'),

@@ -94,7 +94,7 @@ void main() {
         autoSelectName: '自动选择',
         nodeSelectName: '节点选择',
         homeProxyNames: ['家宽 1', '家宽 2'],
-        hasAiRegionNodes: true,
+        aiRegionNodeCount: 2,
       )!;
 
       final groups = {for (final group in template.groups) group.name: group};
@@ -111,7 +111,7 @@ void main() {
       ]);
       expect(groups['家宽出口']!.type, GroupType.Fallback);
       expect(groups['家宽出口']!.proxies, ['家宽 1', '家宽 2']);
-      expect(groups['家宽出口']!.interval, 300);
+      expect(groups['家宽出口']!.interval, 600);
       expect(groups['家宽出口']!.lazy, isFalse);
       expect(groups['家宽出口']!.timeout, 30000);
       expect(groups['AI 地区优选']!.type, GroupType.Smart);
@@ -182,17 +182,17 @@ void main() {
       expect(template.rules[chatgpt].ruleTarget, 'AI');
     });
 
-    test('front group only over plain nodes, else dialer stays auto', () {
-      MergedProfileTemplate templateFor(MergedFrontTier tier) =>
+    test('front group needs three plain nodes, else dialer stays auto', () {
+      MergedProfileTemplate templateFor(int plainNodeCount) =>
           buildMergedProfileTemplate(
             subscriptions: [_subscription('PANEL'), _subscription('muse')],
             autoSelectName: '自动选择',
             nodeSelectName: '节点选择',
             homeProxyNames: ['家宽 1'],
-            frontTier: tier,
+            plainNodeCount: plainNodeCount,
           )!;
 
-      final plain = templateFor(MergedFrontTier.plain);
+      final plain = templateFor(3);
       expect(plain.frontGroupName, '前置通道');
       final front = plain.groups.firstWhere((group) => group.name == '前置通道');
       expect(front.type, GroupType.URLTest);
@@ -200,17 +200,13 @@ void main() {
       expect(front.excludeFilter, contains('edgetunnel'));
       expect(front.lazy, isFalse);
 
-      for (final tier in [
-        MergedFrontTier.cfClass,
-        MergedFrontTier.workerOnly,
-        MergedFrontTier.none,
-      ]) {
-        final template = templateFor(tier);
-        expect(template.frontGroupName, isNull, reason: '$tier');
+      for (final count in [0, 1, 2]) {
+        final template = templateFor(count);
+        expect(template.frontGroupName, isNull, reason: '$count');
         expect(
           template.groups.map((group) => group.name),
           isNot(contains('前置通道')),
-          reason: '$tier',
+          reason: '$count',
         );
       }
 
@@ -218,9 +214,26 @@ void main() {
         subscriptions: [_subscription('PANEL'), _subscription('muse')],
         autoSelectName: '自动选择',
         nodeSelectName: '节点选择',
-        frontTier: MergedFrontTier.plain,
+        plainNodeCount: 3,
       )!;
       expect(noHome.frontGroupName, isNull);
+    });
+
+    test('one region node alone does not build the AI region group', () {
+      final template = buildMergedProfileTemplate(
+        subscriptions: [_subscription('PANEL'), _subscription('muse')],
+        autoSelectName: '自动选择',
+        nodeSelectName: '节点选择',
+        homeProxyNames: ['家宽 1'],
+        aiRegionNodeCount: 1,
+      )!;
+
+      expect(template.aiRegionGroupName, isNull);
+      expect(template.selectedMap['AI'], '自动选择');
+      final gemini = template.rules.indexWhere(
+        (rule) => rule.content == 'gemini.google.com',
+      );
+      expect(template.rules[gemini].ruleTarget, '家宽出口');
     });
 
     test('without home exits copilot falls to the AI group', () {
@@ -228,7 +241,7 @@ void main() {
         subscriptions: [_subscription('PANEL'), _subscription('muse')],
         autoSelectName: '自动选择',
         nodeSelectName: '节点选择',
-        hasAiRegionNodes: true,
+        aiRegionNodeCount: 2,
       )!;
 
       expect(template.homeGroupName, isNull);
@@ -303,33 +316,61 @@ void main() {
       expect(isCfClassProxyName('Frankfurt-01'), isFalse);
     });
 
-    test('scan reads region and front tier out of a config', () {
+    test('scan counts only nodes surviving each group filter', () {
       final plain = scanMergedProxyNames(
         'proxies:\n  - {name: 香港01, type: ss}\n  - {name: 日本01, type: ss}\n',
       );
-      expect(plain.aiRegion, isTrue);
-      expect(plain.front, MergedFrontTier.plain);
+      expect(plain.aiRegionNodes, 1);
+      expect(plain.plainNodes, 2);
 
       final allCf = scanMergedProxyNames(
         'proxies:\n'
         '  - {name: "[edgetunnel] JP 电信优选[cf.example.moe]", type: vless}\n'
         '  - {name: "[muse] JP 电信优选[jellyfin.example.cc]", type: vless}\n',
       );
-      expect(allCf.aiRegion, isFalse);
-      expect(allCf.front, MergedFrontTier.cfClass);
+      expect(allCf.aiRegionNodes, 0);
+      expect(allCf.plainNodes, 0);
 
-      final workerOnly = scanMergedProxyNames(
-        'proxies:\n  - {name: "[edgetunnel] JP 01", type: vless}\n',
-      );
-      expect(workerOnly.front, MergedFrontTier.workerOnly);
-
-      expect(scanMergedProxyNames('not: [valid').front, MergedFrontTier.none);
+      expect(scanMergedProxyNames('not: [valid').plainNodes, 0);
       expect(
         scanMergedProxyNames(
           'proxies:\n  - {name: 剩余流量 100G, type: ss}\n',
-        ).front,
-        MergedFrontTier.none,
+        ).plainNodes,
+        0,
       );
+    });
+
+    test('all-cf subscriptions with stray plain nodes build no shell groups', () {
+      final scan = scanMergedProxyNames(
+        'proxies:\n'
+        '  - {name: "[edgetunnel(!)] JP 电信优选[cf.877774.xyz 282ms]", type: vless}\n'
+        '  - {name: "[CFNext(1)] JP 电信优选[cdn.204910.best 136ms]", type: vless}\n'
+        '  - {name: "[muse] JP 电信优选[jellyfin.roddy.eu.cc 160ms]", type: vless}\n'
+        '  - {name: "剩余流量：100GB", type: vless}\n'
+        '  - {name: "US Los Angeles 01", type: vless}\n',
+      );
+      expect(scan.plainNodes, 1);
+      expect(scan.aiRegionNodes, 1);
+
+      final template = buildMergedProfileTemplate(
+        subscriptions: [_subscription('PANEL'), _subscription('muse')],
+        autoSelectName: '自动选择',
+        nodeSelectName: '节点选择',
+        homeProxyNames: ['家宽 1'],
+        aiRegionNodeCount: scan.aiRegionNodes,
+        plainNodeCount: scan.plainNodes,
+      )!;
+      final names = [for (final group in template.groups) group.name];
+      expect(names, isNot(contains('前置通道')));
+      expect(names, isNot(contains('AI 地区优选')));
+      expect(template.frontGroupName, isNull);
+      expect(template.selectedMap['AI'], '自动选择');
+      for (final content in ['copilot.microsoft.com', 'gemini.google.com']) {
+        final rule = template.rules.firstWhere(
+          (rule) => rule.content == content,
+        );
+        expect(rule.ruleTarget, '家宽出口', reason: content);
+      }
     });
   });
 }

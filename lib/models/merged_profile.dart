@@ -24,19 +24,21 @@ typedef MergedProfileTemplate = ({
 const aiRegionGroupName = 'AI 地区优选';
 const frontGroupName = '前置通道';
 
-/// Cleanest front transport on offer, best last.
-enum MergedFrontTier { none, workerOnly, cfClass, plain }
+/// A front group over fewer plain nodes than this is one unverified
+/// node away from empty, so the dialer stays on auto-select instead.
+const frontGroupMinPlainNodes = 3;
+
+/// One region node alone leaves the AI group no alternative when it dies.
+const aiRegionGroupMinNodes = 2;
 
 const _junkFilter = r'(?i)剩余|到期|过期|重置|官网|订阅|流量|traffic|expire|reset|official';
 
 /// Cloudflare-fronted nodes exit through WARP whatever region the name claims.
 const _cfClassWords = r'edgetunnel|cfnext|优选|warp|cloudflare|cf\.';
-const _workerWords = r'edgetunnel|cfnext';
 const cfClassFilter = '(?i)$_cfClassWords';
 
 final _junkPattern = RegExp(_junkFilter.substring(4), caseSensitive: false);
 final _cfClassPattern = RegExp(_cfClassWords, caseSensitive: false);
-final _workerPattern = RegExp(_workerWords, caseSensitive: false);
 
 bool isCfClassProxyName(String name) => _cfClassPattern.hasMatch(name);
 
@@ -74,10 +76,13 @@ bool isAiRegionProxyName(String name) {
       _aiRegionCodePattern.hasMatch(name);
 }
 
-typedef MergedProxyScan = ({bool aiRegion, MergedFrontTier front});
+/// Nodes that would actually survive each group's filters, counted with
+/// the same predicates the filters encode: a group is only created when
+/// enough of these exist, never as an empty shell.
+typedef MergedProxyScan = ({int aiRegionNodes, int plainNodes});
 
 MergedProxyScan scanMergedProxyNames(String content) {
-  const none = (aiRegion: false, front: MergedFrontTier.none);
+  const none = (aiRegionNodes: 0, plainNodes: 0);
   final Object? parsed;
   try {
     parsed = loadPlainYaml(content);
@@ -91,29 +96,22 @@ MergedProxyScan scanMergedProxyNames(String content) {
   if (proxies is! List) {
     return none;
   }
-  var aiRegion = false;
-  var front = MergedFrontTier.none;
+  var aiRegionNodes = 0;
+  var plainNodes = 0;
   for (final proxy in proxies) {
     if (proxy is! Map || proxy['name'] is! String) {
       continue;
     }
     final name = proxy['name'] as String;
-    if (_junkPattern.hasMatch(name)) {
+    if (_junkPattern.hasMatch(name) || isCfClassProxyName(name)) {
       continue;
     }
+    plainNodes++;
     if (isAiRegionProxyName(name)) {
-      aiRegion = true;
-    }
-    final tier = !isCfClassProxyName(name)
-        ? MergedFrontTier.plain
-        : !_workerPattern.hasMatch(name)
-        ? MergedFrontTier.cfClass
-        : MergedFrontTier.workerOnly;
-    if (tier.index > front.index) {
-      front = tier;
+      aiRegionNodes++;
     }
   }
-  return (aiRegion: aiRegion, front: front);
+  return (aiRegionNodes: aiRegionNodes, plainNodes: plainNodes);
 }
 
 /// Copilot alone refuses datacenter exits, so it alone takes home exits.
@@ -165,8 +163,8 @@ MergedProfileTemplate? buildMergedProfileTemplate({
   required String autoSelectName,
   required String nodeSelectName,
   List<String> homeProxyNames = const [],
-  bool hasAiRegionNodes = false,
-  MergedFrontTier frontTier = MergedFrontTier.none,
+  int aiRegionNodeCount = 0,
+  int plainNodeCount = 0,
 }) {
   final memberLabels = _memberLabels(subscriptions);
   if (memberLabels.length < 2) {
@@ -191,9 +189,13 @@ MergedProfileTemplate? buildMergedProfileTemplate({
     for (final name in _serviceGroups.keys) name: freeName(name),
   };
   final homeGroup = homeProxyNames.isEmpty ? null : freeName(homeExitGroupName);
-  final aiRegionGroup = hasAiRegionNodes ? freeName(aiRegionGroupName) : null;
-  // Cloudflare-class alone would only duplicate auto-select.
-  final frontGroup = homeProxyNames.isNotEmpty && frontTier == .plain
+  final aiRegionGroup = aiRegionNodeCount >= aiRegionGroupMinNodes
+      ? freeName(aiRegionGroupName)
+      : null;
+  // Cloudflare-class alone would only duplicate auto-select, and a
+  // handful of plain nodes is not a front transport worth trusting.
+  final frontGroup =
+      homeProxyNames.isNotEmpty && plainNodeCount >= frontGroupMinPlainNodes
       ? freeName(frontGroupName)
       : null;
   final groups = <ProxyGroup>[
@@ -220,7 +222,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         type: GroupType.Fallback,
         proxies: homeProxyNames,
         url: defaultTestUrl,
-        interval: 300,
+        interval: 600,
         lazy: false,
         timeout: 30000,
       ),

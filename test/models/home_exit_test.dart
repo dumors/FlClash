@@ -9,6 +9,7 @@ String _config({
   bool ca = true,
   bool certKey = false,
   bool tlsAuth = false,
+  bool tlsCryptV2 = false,
 }) {
   return [
     'client',
@@ -26,12 +27,15 @@ String _config({
     if (certKey) '<cert>\nCERT-PEM\n</cert>',
     if (certKey) '<key>\nKEY-PEM\n</key>',
     if (tlsAuth) '<tls-auth>\nTLS-PEM\n</tls-auth>',
+    if (tlsCryptV2) '<tls-crypt-v2>\nV2-PEM\n</tls-crypt-v2>',
   ].join('\n');
 }
 
 String _row({
+  String host = 'home-host',
   String ip = '203.0.113.10',
   int score = 1000,
+  int ping = 10,
   String country = 'JP',
   int sessions = 5,
   int speed = 1000000,
@@ -39,7 +43,7 @@ String _row({
   String? config,
 }) {
   final encoded = base64.encode(utf8.encode(config ?? _config()));
-  return 'host,$ip,$score,10,$speed,Country,$country,$sessions,100,10,1000,2days,$operator,msg,$encoded';
+  return '$host,$ip,$score,$ping,$speed,Country,$country,$sessions,100,10,1000,2days,$operator,msg,$encoded';
 }
 
 void main() {
@@ -69,6 +73,17 @@ void main() {
       expect(definition['ping'], 10);
       expect(definition['ping-restart'], 60);
       expect(definition['handshake-timeout'], 30);
+    });
+
+    test('tls-crypt-v2 passes through alone, dropping tls-auth', () {
+      final definition = homeExitDefinitions(
+        _row(config: _config(tlsAuth: true, tlsCryptV2: true)),
+      ).single;
+
+      expect(definition['tls-crypt-v2'], 'V2-PEM');
+      expect(definition, isNot(contains('tls-auth')));
+      expect(definition, isNot(contains('tls-crypt')));
+      expect(definition, isNot(contains('key-direction')));
     });
 
     test('rejects udp, academic, unsupported, busy and ca-less rows', () {
@@ -157,6 +172,34 @@ void main() {
       ].join('\n');
 
       expect(homeExitDefinitions(csv).first['server'], '192.0.2.1');
+    });
+
+    test('public-vpn hosts rank last and ping breaks remaining ties', () {
+      final csv = [
+        _row(
+          host: 'public-vpn-1',
+          ip: '203.0.113.1',
+          score: 900,
+          config: _config(remote: '203.0.113.1 443'),
+        ),
+        _row(
+          ip: '192.0.2.1',
+          score: 500,
+          ping: 80,
+          config: _config(remote: '192.0.2.1 443'),
+        ),
+        _row(
+          ip: '198.51.100.1',
+          score: 500,
+          ping: 20,
+          config: _config(remote: '198.51.100.1 443'),
+        ),
+      ].join('\n');
+
+      expect(
+        [for (final d in homeExitDefinitions(csv)) d['server']],
+        ['198.51.100.1', '192.0.2.1', '203.0.113.1'],
+      );
     });
 
     test('caps the slots at ten', () {

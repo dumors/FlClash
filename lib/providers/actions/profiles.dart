@@ -280,8 +280,8 @@ class ProfilesAction extends _$ProfilesAction {
       homeProxyNames: [
         for (final definition in definitions) definition['name'] as String,
       ],
-      hasAiRegionNodes: scan.aiRegion,
-      frontTier: scan.front,
+      aiRegionNodeCount: scan.aiRegionNodes,
+      plainNodeCount: scan.plainNodes,
     );
     if (template == null) {
       return null;
@@ -311,8 +311,8 @@ class ProfilesAction extends _$ProfilesAction {
   Future<MergedProxyScan> _scanSubscriptions(
     List<Profile> subscriptions,
   ) async {
-    var aiRegion = false;
-    var front = MergedFrontTier.none;
+    var aiRegionNodes = 0;
+    var plainNodes = 0;
     for (final subscription in subscriptions) {
       try {
         final file = await subscription.file;
@@ -323,15 +323,13 @@ class ProfilesAction extends _$ProfilesAction {
           scanMergedProxyNames,
           await file.readAsString(),
         );
-        aiRegion = aiRegion || scan.aiRegion;
-        if (scan.front.index > front.index) {
-          front = scan.front;
-        }
+        aiRegionNodes += scan.aiRegionNodes;
+        plainNodes += scan.plainNodes;
       } catch (_) {
         continue;
       }
     }
-    return (aiRegion: aiRegion, front: front);
+    return (aiRegionNodes: aiRegionNodes, plainNodes: plainNodes);
   }
 
   Future<List<Map<String, dynamic>>> _fetchHomeExitDefinitions(

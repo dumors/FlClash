@@ -729,6 +729,7 @@
   "homeExit": "Salida doméstica para Copilot",
   "homeExitTip": "El tráfico de Copilot sale por la banda ancha doméstica de un voluntario (VPNGate), a través de la selección automática. Otros servicios de IA usan nodos de regiones compatibles.",
   "homeExitFetchFailed": "No se pudo obtener la lista de salidas domésticas. Comprueba la conexión e inténtalo de nuevo, o desactiva la salida doméstica.",
+  "warpCarrierDegraded": "El registro del transporte WARP falló. Las salidas domésticas usan la selección automática y siguen funcionando.",
   "autoSelect": "Selección automática",
   "nodeSelect": "Selección de nodo",
   "subscriptionsCount": "{count, plural, other{{label} suscripciones}}",

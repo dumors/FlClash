@@ -2449,6 +2449,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible de récupérer la liste des sorties domestiques. Vérifiez la connexion et réessayez, ou désactivez la sortie domestique.';
 
   @override
+  String get warpCarrierDegraded =>
+      'L\'enregistrement du transport WARP a échoué. Les sorties domestiques utilisent la sélection automatique et fonctionnent toujours.';
+
+  @override
   String get autoSelect => 'Sélection automatique';
 
   @override

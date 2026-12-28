@@ -202,6 +202,26 @@ class Preferences {
     );
   }
 
+  /// The registered WARP carrier device, cached across merges.
+  Future<Map<String, dynamic>?> getWarpDevice() async {
+    final preferences = await _store.value;
+    final raw = preferences?.getString(warpDeviceKey);
+    if (raw == null) {
+      return null;
+    }
+    try {
+      final decoded = json.decode(raw);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<void> saveWarpDevice(Map<String, dynamic> device) async {
+    final preferences = await _store.value;
+    await preferences?.setString(warpDeviceKey, json.encode(device));
+  }
+
   Future<void> clearPreferences() async {
     final sharedPreferencesIns = await _store.value;
     await sharedPreferencesIns?.clear();

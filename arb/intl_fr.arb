@@ -729,6 +729,7 @@
   "homeExit": "Sortie domestique pour Copilot",
   "homeExitTip": "Le trafic Copilot sort par la connexion domestique d'un volontaire (VPNGate), via la sélection automatique. Les autres services d'IA utilisent des nœuds de régions compatibles.",
   "homeExitFetchFailed": "Impossible de récupérer la liste des sorties domestiques. Vérifiez la connexion et réessayez, ou désactivez la sortie domestique.",
+  "warpCarrierDegraded": "L'enregistrement du transport WARP a échoué. Les sorties domestiques utilisent la sélection automatique et fonctionnent toujours.",
   "autoSelect": "Sélection automatique",
   "nodeSelect": "Choix du nœud",
   "subscriptionsCount": "{count, plural, other{{label} abonnements}}",

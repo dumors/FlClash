@@ -2309,6 +2309,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeExitFetchFailed => '家宽出口清单获取失败。检查网络后重试，或关闭家宽出口。';
 
   @override
+  String get warpCarrierDegraded => 'WARP 前置注册失败，家宽出口已改走自动选择前置，仍可使用。';
+
+  @override
   String get autoSelect => '自动选择';
 
   @override

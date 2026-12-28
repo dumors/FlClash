@@ -3,6 +3,7 @@ import 'package:fl_clash/enum/enum.dart';
 
 import 'clash_config.dart';
 import 'home_exit.dart';
+import 'warp_carrier.dart';
 import 'profile.dart';
 
 /// What a merged profile is created with: one auto-select group over every
@@ -19,6 +20,7 @@ typedef MergedProfileTemplate = ({
   String autoSelectGroupName,
   String? aiRegionGroupName,
   String? frontGroupName,
+  String? carrierGroupName,
 });
 
 const aiRegionGroupName = 'AI 地区优选';
@@ -163,6 +165,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
   required String autoSelectName,
   required String nodeSelectName,
   List<String> homeProxyNames = const [],
+  List<String> warpCarrierNames = const [],
   int aiRegionNodeCount = 0,
   int plainNodeCount = 0,
 }) {
@@ -198,6 +201,9 @@ MergedProfileTemplate? buildMergedProfileTemplate({
       homeProxyNames.isNotEmpty && plainNodeCount >= frontGroupMinPlainNodes
       ? freeName(frontGroupName)
       : null;
+  final carrierGroup = homeProxyNames.isNotEmpty && warpCarrierNames.isNotEmpty
+      ? freeName(warpCarrierGroupName)
+      : null;
   final groups = <ProxyGroup>[
     ProxyGroup(
       id: snowflake.id,
@@ -208,6 +214,18 @@ MergedProfileTemplate? buildMergedProfileTemplate({
     ),
     _smartGroup(autoSelect, memberLabels),
     if (frontGroup != null) _frontGroup(frontGroup, memberLabels),
+    if (carrierGroup != null)
+      ProxyGroup(
+        id: snowflake.id,
+        name: carrierGroup,
+        type: GroupType.Fallback,
+        // Auto-select last: WARP down still leaves the proven path.
+        proxies: [...warpCarrierNames, autoSelect],
+        url: defaultTestUrl,
+        interval: 300,
+        lazy: false,
+        timeout: 10000,
+      ),
     if (aiRegionGroup != null)
       _smartGroup(
         aiRegionGroup,
@@ -282,6 +300,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
     autoSelectGroupName: autoSelect,
     aiRegionGroupName: aiRegionGroup,
     frontGroupName: frontGroup,
+    carrierGroupName: carrierGroup,
   );
 }
 

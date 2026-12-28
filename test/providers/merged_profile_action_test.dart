@@ -84,12 +84,17 @@ void main() {
     addTearDown(container.dispose);
     final action = container.read(profilesActionProvider.notifier);
 
+    var degraded = false;
     final id = await action.createMergedProfile(
       label: 'Merged',
       subscriptionIds: [panel.id, muse.id],
       homeExit: true,
       homeExitFetch: (_) async => _homeCsv(),
+      warpHttp: (method, url, headers, body) async =>
+          (status: 500, body: 'nope'),
+      onCarrierDegraded: () => degraded = true,
     );
+    expect(degraded, isTrue);
 
     expect(id, isNotNull);
     await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -118,6 +123,63 @@ void main() {
       after.map((proxy) => proxy.definition['server']),
       proxies.map((proxy) => proxy.definition['server']),
     );
+  });
+
+  test('warp carrier slots carry the home exits when registered', () async {
+    final testDatabase = useTestDatabase();
+    await mockPreferences();
+    final panel = Profile.normal(
+      label: 'PANEL',
+      url: 'https://example.com/panel',
+    );
+    final muse = Profile.normal(label: 'muse', url: 'https://example.com/m');
+    final container = ProviderContainer(
+      overrides: [
+        currentProfileIdProvider.overrideWithBuild((_, _) => panel.id),
+        profilesProvider.overrideWith(() => TestProfiles([panel, muse])),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final id = await container
+        .read(profilesActionProvider.notifier)
+        .createMergedProfile(
+          label: 'Merged',
+          subscriptionIds: [panel.id, muse.id],
+          homeExit: true,
+          homeExitFetch: (_) async => _homeCsv(),
+          warpHttp: (method, url, headers, body) async => (
+            status: 200,
+            body: json.encode({
+              'id': 'device-1',
+              'token': 'token-1',
+              'warp_enabled': true,
+              'config': {
+                'client_id': base64.encode([1, 2, 3]),
+                'peers': [
+                  {'public_key': 'server-public-key'},
+                ],
+                'interface': {
+                  'addresses': {'v4': '172.16.0.2', 'v6': ''},
+                },
+              },
+            }),
+          ),
+        );
+
+    expect(id, isNotNull);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    final proxies = await testDatabase.customProxiesDao.query().get();
+    expect(
+      proxies.where((proxy) => isWarpCarrierProxyName(proxy.name)),
+      hasLength(warpCarrierProxyCount),
+    );
+    final dialers = await testDatabase.proxyDialersDao.query(id!).get();
+    expect(dialers.map((dialer) => dialer.target).toSet(), {'WARP 前置'});
+    final groups = await testDatabase.proxyGroupsDao.query(id).get();
+    final carrier = groups.firstWhere((group) => group.name == 'WARP 前置');
+    expect(carrier.proxies!.last, currentAppLocalizations.autoSelect);
+    expect(await preferences.getWarpDevice(), isNotNull);
   });
 
   test('a failed home-exit fetch creates nothing', () async {

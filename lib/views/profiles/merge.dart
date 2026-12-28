@@ -53,6 +53,7 @@ class _MergeSubscriptionsViewState
     setState(() {
       _creating = true;
     });
+    var carrierDegraded = false;
     try {
       final label = _labelController.text.trim();
       final id = await ref
@@ -66,9 +67,19 @@ class _MergeSubscriptionsViewState
                 if (_selectedIds.contains(subscription.id)) subscription.id,
             ],
             homeExit: _homeExit,
+            onCarrierDegraded: () => carrierDegraded = true,
           );
       if (id != null && mounted) {
-        Navigator.of(context).pop(id);
+        if (carrierDegraded) {
+          await dialogs.showAlert(
+            message: TextSpan(
+              text: currentAppLocalizations.warpCarrierDegraded,
+            ),
+          );
+        }
+        if (mounted) {
+          Navigator.of(context).pop(id);
+        }
       }
     } catch (e) {
       if (mounted) {

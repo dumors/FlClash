@@ -2425,6 +2425,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось получить список домашних выходов. Проверьте соединение и повторите или отключите домашний выход.';
 
   @override
+  String get warpCarrierDegraded =>
+      'Регистрация транспорта WARP не удалась. Домашние выходы переключились на автоматический фронт и продолжают работать.';
+
+  @override
   String get autoSelect => 'Автовыбор';
 
   @override

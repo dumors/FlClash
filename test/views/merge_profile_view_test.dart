@@ -23,6 +23,8 @@ class _RecordingProfilesAction extends ProfilesAction {
     required List<int> subscriptionIds,
     bool homeExit = false,
     Future<String> Function(String url)? homeExitFetch,
+    WarpHttp? warpHttp,
+    void Function()? onCarrierDegraded,
   }) async {
     merges.add((
       label: label,

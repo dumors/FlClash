@@ -2449,6 +2449,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo obtener la lista de salidas domésticas. Comprueba la conexión e inténtalo de nuevo, o desactiva la salida doméstica.';
 
   @override
+  String get warpCarrierDegraded =>
+      'El registro del transporte WARP falló. Las salidas domésticas usan la selección automática y siguen funcionando.';
+
+  @override
   String get autoSelect => 'Selección automática';
 
   @override

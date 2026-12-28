@@ -2319,6 +2319,10 @@ class AppLocalizationsJa extends AppLocalizations {
       'ホーム出口リストを取得できませんでした。接続を確認して再試行するか、ホーム出口をオフにしてください。';
 
   @override
+  String get warpCarrierDegraded =>
+      'WARP 前置の登録に失敗しました。家寬出口は自動選択前置に切り替わり、そのまま使えます。';
+
+  @override
   String get autoSelect => '自動選択';
 
   @override

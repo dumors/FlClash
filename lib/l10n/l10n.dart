@@ -4485,6 +4485,12 @@ abstract class AppLocalizations {
   /// **'Could not fetch the home-exit list. Check the connection and try again, or turn the home exit off.'**
   String get homeExitFetchFailed;
 
+  /// No description provided for @warpCarrierDegraded.
+  ///
+  /// In en, this message translates to:
+  /// **'WARP carrier registration failed. Home exits fall back to the auto-select front and still work.'**
+  String get warpCarrierDegraded;
+
   /// No description provided for @autoSelect.
   ///
   /// In en, this message translates to:

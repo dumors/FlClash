@@ -263,6 +263,8 @@ class ProfilesAction extends _$ProfilesAction {
     required List<int> subscriptionIds,
     bool homeExit = false,
     Future<String> Function(String url)? homeExitFetch,
+    WarpHttp? warpHttp,
+    void Function()? onCarrierDegraded,
   }) async {
     final profiles = ref.read(profilesProvider);
     final appLocalizations = currentAppLocalizations;
@@ -272,6 +274,9 @@ class ProfilesAction extends _$ProfilesAction {
     final definitions = homeExit
         ? await _fetchHomeExitDefinitions(homeExitFetch)
         : const <Map<String, dynamic>>[];
+    final carrierDefinitions = homeExit
+        ? await _warpCarrierDefinitions(warpHttp, onCarrierDegraded)
+        : const <Map<String, dynamic>>[];
     final scan = await _scanSubscriptions(subscriptions);
     final template = buildMergedProfileTemplate(
       subscriptions: subscriptions,
@@ -279,6 +284,10 @@ class ProfilesAction extends _$ProfilesAction {
       nodeSelectName: appLocalizations.nodeSelect,
       homeProxyNames: [
         for (final definition in definitions) definition['name'] as String,
+      ],
+      warpCarrierNames: [
+        for (final definition in carrierDefinitions)
+          definition['name'] as String,
       ],
       aiRegionNodeCount: scan.aiRegionNodes,
       plainNodeCount: scan.plainNodes,
@@ -289,6 +298,9 @@ class ProfilesAction extends _$ProfilesAction {
     final homeProxies = definitions.isEmpty
         ? const <CustomProxy>[]
         : await _saveHomeExitProxies(definitions);
+    if (carrierDefinitions.isNotEmpty) {
+      await _saveWarpCarrierProxies(carrierDefinitions);
+    }
     final profile = Profile.custom(label: label).copyWith(
       overrides: template.overrides,
       selectedMap: template.selectedMap,
@@ -302,7 +314,10 @@ class ProfilesAction extends _$ProfilesAction {
     if (homeProxies.isNotEmpty) {
       ref.read(proxyDialersProvider(profile.id).notifier).setAll({
         for (final proxy in homeProxies)
-          proxy.id: template.frontGroupName ?? template.autoSelectGroupName,
+          proxy.id:
+              template.carrierGroupName ??
+              template.frontGroupName ??
+              template.autoSelectGroupName,
       });
     }
     return profile.id;
@@ -358,11 +373,39 @@ class ProfilesAction extends _$ProfilesAction {
   Future<List<CustomProxy>> _saveHomeExitProxies(
     List<Map<String, dynamic>> definitions,
   ) async {
+    final saved = await _saveSlotProxies(
+      definitions,
+      isHomeExitProxyName,
+      refreshedHomeExitProxies,
+    );
+    await preferences.saveHomeExitFetchedAt(DateTime.now());
+    return saved;
+  }
+
+  Future<List<CustomProxy>> _saveWarpCarrierProxies(
+    List<Map<String, dynamic>> definitions,
+  ) {
+    return _saveSlotProxies(
+      definitions,
+      isWarpCarrierProxyName,
+      refreshedWarpCarrierProxies,
+    );
+  }
+
+  Future<List<CustomProxy>> _saveSlotProxies(
+    List<Map<String, dynamic>> definitions,
+    bool Function(String name) isSlot,
+    List<CustomProxy> Function(
+      List<CustomProxy> existing,
+      List<Map<String, dynamic>> definitions,
+    )
+    refreshedOf,
+  ) async {
     final existing = [
       for (final proxy in await database.customProxiesDao.query().get())
-        if (isHomeExitProxyName(proxy.name)) proxy,
+        if (isSlot(proxy.name)) proxy,
     ];
-    final refreshed = refreshedHomeExitProxies(existing, definitions);
+    final refreshed = refreshedOf(existing, definitions);
     final orders = indexing.generateNKeysBetween(
       existing.map((proxy) => proxy.order).nonNulls.lastOrNull,
       null,
@@ -378,8 +421,56 @@ class ProfilesAction extends _$ProfilesAction {
     await database.batch(
       (b) => database.customProxiesDao.putAllWithBatch(b, saved),
     );
-    await preferences.saveHomeExitFetchedAt(DateTime.now());
     return saved;
+  }
+
+  /// WARP carrier definitions, registering a device when the cached
+  /// one is missing or stale. Failure degrades to no carrier: the
+  /// merge still succeeds on the auto-select front it had before.
+  Future<List<Map<String, dynamic>>> _warpCarrierDefinitions(
+    WarpHttp? warpHttp,
+    void Function()? onDegraded,
+  ) async {
+    try {
+      final cached = WarpDevice.fromJson(await preferences.getWarpDevice());
+      if (cached != null && !cached.isStale) {
+        return warpCarrierDefinitions(cached);
+      }
+      WarpHttp httpFor(bool direct) {
+        return (method, url, headers, body) async {
+          final response = await request.sendJson(
+            method,
+            url,
+            headers: headers,
+            body: body,
+            direct: direct,
+          );
+          return (status: response.statusCode ?? 0, body: response.data ?? '');
+        };
+      }
+
+      final attempts = warpHttp != null
+          ? [warpHttp]
+          : [httpFor(false), httpFor(true)];
+      Object? lastError;
+      for (final http in attempts) {
+        try {
+          final device = await registerWarpDevice(http);
+          await preferences.saveWarpDevice(device.toJson());
+          return warpCarrierDefinitions(device);
+        } catch (e) {
+          lastError = e;
+        }
+      }
+      throw StateError('WARP registration failed: $lastError');
+    } catch (e) {
+      commonPrint.log(
+        'warp carrier degraded: ${compactError(e)}',
+        logLevel: LogLevel.warning,
+      );
+      onDegraded?.call();
+      return const [];
+    }
   }
 
   /// Fresh volunteers once the list is six hours old; failures throw for

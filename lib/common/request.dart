@@ -107,6 +107,34 @@ class Request {
     }
   }
 
+  /// JSON request for service registration endpoints. Through the
+  /// running proxy by default; [direct] bypasses it, for when the
+  /// proxy itself is what is being set up.
+  Future<Response<String>> sendJson(
+    String method,
+    String url, {
+    Map<String, String> headers = const {},
+    String? body,
+    bool direct = false,
+  }) {
+    final dio = direct
+        ? (Dio()
+            ..httpClientAdapter = IOHttpClientAdapter(
+              createHttpClient: () => HttpClient()..findProxy = (_) => 'DIRECT',
+            ))
+        : _clashDio;
+    return dio.request<String>(
+      url,
+      data: body,
+      options: Options(
+        method: method,
+        headers: headers,
+        responseType: ResponseType.plain,
+        validateStatus: (_) => true,
+      ),
+    );
+  }
+
   /// Null when this build is current; throws when GitHub cannot be asked.
   Future<Map<String, dynamic>?> checkForUpdate(
     UpdateChannel channel, {

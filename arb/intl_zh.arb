@@ -729,6 +729,7 @@
   "homeExit": "Copilot 家宽出口",
   "homeExitTip": "Copilot 流量借志愿者的家庭宽带出口（VPNGate），经自动选择前置；其它 AI 走地区优选节点。",
   "homeExitFetchFailed": "家宽出口清单获取失败。检查网络后重试，或关闭家宽出口。",
+  "warpCarrierDegraded": "WARP 前置注册失败，家宽出口已改走自动选择前置，仍可使用。",
   "autoSelect": "自动选择",
   "nodeSelect": "节点选择",
   "subscriptionsCount": "{count, plural, other{{label} 个订阅}}",

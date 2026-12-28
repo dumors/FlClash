@@ -236,6 +236,34 @@ void main() {
       expect(template.rules[gemini].ruleTarget, '家宽出口');
     });
 
+    test('warp carrier group falls back to auto-select last', () {
+      final template = buildMergedProfileTemplate(
+        subscriptions: [_subscription('PANEL'), _subscription('muse')],
+        autoSelectName: '自动选择',
+        nodeSelectName: '节点选择',
+        homeProxyNames: ['家宽 1'],
+        warpCarrierNames: ['WARP 1', 'WARP 2'],
+        plainNodeCount: 3,
+      )!;
+
+      expect(template.carrierGroupName, 'WARP 前置');
+      final carrier = template.groups.firstWhere(
+        (group) => group.name == 'WARP 前置',
+      );
+      expect(carrier.type, GroupType.Fallback);
+      expect(carrier.proxies, ['WARP 1', 'WARP 2', '自动选择']);
+      expect(carrier.interval, 300);
+      expect(carrier.lazy, isFalse);
+
+      final noHome = buildMergedProfileTemplate(
+        subscriptions: [_subscription('PANEL'), _subscription('muse')],
+        autoSelectName: '自动选择',
+        nodeSelectName: '节点选择',
+        warpCarrierNames: ['WARP 1'],
+      )!;
+      expect(noHome.carrierGroupName, isNull);
+    });
+
     test('without home exits copilot falls to the AI group', () {
       final template = buildMergedProfileTemplate(
         subscriptions: [_subscription('PANEL'), _subscription('muse')],

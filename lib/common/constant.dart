@@ -145,6 +145,7 @@ const configKey = 'config';
 const systemDnsRecordKey = 'system_dns_record';
 const bootRecordKey = 'boot_record';
 const homeExitFetchedAtKey = 'home_exit_fetched_at';
+const warpDeviceKey = 'warp_device';
 const sharedStateKey = 'sharedState';
 const hostCredentialKey = 'host_credential';
 const repository = 'concord-net/FlClash';

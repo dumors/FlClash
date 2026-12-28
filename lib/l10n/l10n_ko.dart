@@ -2375,6 +2375,10 @@ class AppLocalizationsKo extends AppLocalizations {
       '가정용 출구 목록을 가져오지 못했습니다. 연결을 확인하고 다시 시도하거나 가정용 출구를 끄세요.';
 
   @override
+  String get warpCarrierDegraded =>
+      'WARP 캐리어 등록에 실패했습니다. 홈 출구는 자동 선택 프론트로 전환되어 계속 사용할 수 있습니다.';
+
+  @override
   String get autoSelect => '자동 선택';
 
   @override

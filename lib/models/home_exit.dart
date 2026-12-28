@@ -257,6 +257,7 @@ Map<String, dynamic>? _openVpnDefinition(String config) {
     'ping': ?int.tryParse(value('ping') ?? ''),
     'ping-restart': ?int.tryParse(value('ping-restart') ?? ''),
     'handshake-timeout': 30,
+    'mtu': 1200,
   };
 }
 

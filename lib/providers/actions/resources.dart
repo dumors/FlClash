@@ -180,6 +180,10 @@ class ResourcesAction extends _$ResourcesAction {
         }
       }
     }
+    yield (
+      homeExitGroupName,
+      () => ref.read(profilesActionProvider.notifier).refreshHomeExit(),
+    );
     yield* _dueModules();
   }
 

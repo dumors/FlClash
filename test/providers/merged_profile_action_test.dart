@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/config.dart';
@@ -5,10 +9,32 @@ import 'package:fl_clash/providers/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/riverpod.dart';
 
+import '../helpers/app_paths.dart';
 import '../helpers/database.dart';
+import '../helpers/preferences.dart';
 import '../helpers/test_profiles.dart';
 
+String _homeCsv() {
+  String row(String ip, String country, int score) {
+    final config = base64.encode(
+      utf8.encode('client\nproto tcp\nremote $ip 443\n<ca>\nCA-PEM\n</ca>\n'),
+    );
+    return 'host,$ip,$score,10,1000,Country,$country,5,100,10,1000,2days,home,msg,$config';
+  }
+
+  return [
+    row('203.0.113.1', 'JP', 900),
+    row('198.51.100.1', 'US', 800),
+  ].join('\n');
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() async {
+    await useAppPaths(await Directory.systemTemp.createTemp());
+  });
+
   test('merged profile groups and rules persist with the profile', () async {
     final testDatabase = useTestDatabase();
     final panel = Profile.normal(
@@ -38,6 +64,88 @@ void main() {
     expect(groups.map((group) => group.name), containsAll(['PANEL', 'muse']));
     expect(groups, hasLength(7));
     final rules = await testDatabase.rulesDao.queryProfileRules(id).get();
-    expect(rules, hasLength(28));
+    expect(rules, hasLength(30));
+  });
+
+  test('home exit slots persist and dial through auto-select', () async {
+    final testDatabase = useTestDatabase();
+    await mockPreferences();
+    final panel = Profile.normal(
+      label: 'PANEL',
+      url: 'https://example.com/panel',
+    );
+    final muse = Profile.normal(label: 'muse', url: 'https://example.com/m');
+    final container = ProviderContainer(
+      overrides: [
+        currentProfileIdProvider.overrideWithBuild((_, _) => panel.id),
+        profilesProvider.overrideWith(() => TestProfiles([panel, muse])),
+      ],
+    );
+    addTearDown(container.dispose);
+    final action = container.read(profilesActionProvider.notifier);
+
+    final id = await action.createMergedProfile(
+      label: 'Merged',
+      subscriptionIds: [panel.id, muse.id],
+      homeExit: true,
+      homeExitFetch: (_) async => _homeCsv(),
+    );
+
+    expect(id, isNotNull);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    final proxies = await testDatabase.customProxiesDao.query().get();
+    expect(proxies.map((proxy) => proxy.name), ['家宽 1', '家宽 2']);
+    expect(proxies.first.definition['type'], 'openvpn');
+    final dialers = await testDatabase.proxyDialersDao.query(id!).get();
+    expect(
+      {for (final dialer in dialers) dialer.proxyId: dialer.target},
+      {
+        for (final proxy in proxies)
+          proxy.id: currentAppLocalizations.autoSelect,
+      },
+    );
+    final groups = await testDatabase.proxyGroupsDao.query(id).get();
+    expect(groups.map((group) => group.name), contains('家宽出口'));
+    final rules = await testDatabase.rulesDao.queryProfileRules(id).get();
+    expect(rules.where((rule) => rule.ruleTarget == '家宽出口'), hasLength(2));
+    expect(await preferences.getHomeExitFetchedAt(), isNotNull);
+
+    // A fresh list is not fetched again on the auto-update sweep.
+    await action.refreshHomeExit();
+    final after = await testDatabase.customProxiesDao.query().get();
+    expect(
+      after.map((proxy) => proxy.definition['server']),
+      proxies.map((proxy) => proxy.definition['server']),
+    );
+  });
+
+  test('a failed home-exit fetch creates nothing', () async {
+    final testDatabase = useTestDatabase();
+    await mockPreferences();
+    final panel = Profile.normal(
+      label: 'PANEL',
+      url: 'https://example.com/panel',
+    );
+    final muse = Profile.normal(label: 'muse', url: 'https://example.com/m');
+    final container = ProviderContainer(
+      overrides: [
+        currentProfileIdProvider.overrideWithBuild((_, _) => panel.id),
+        profilesProvider.overrideWith(() => TestProfiles([panel, muse])),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await expectLater(
+      container
+          .read(profilesActionProvider.notifier)
+          .createMergedProfile(
+            label: 'Merged',
+            subscriptionIds: [panel.id, muse.id],
+            homeExit: true,
+            homeExitFetch: (_) async => throw Exception('offline'),
+          ),
+      throwsA(isA<MessageException>()),
+    );
+    expect(await testDatabase.customProxiesDao.query().get(), isEmpty);
   });
 }

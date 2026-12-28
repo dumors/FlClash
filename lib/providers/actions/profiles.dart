@@ -256,22 +256,37 @@ class ProfilesAction extends _$ProfilesAction {
   /// A custom profile over [subscriptionIds] with the merged template:
   /// auto-select across every subscription under one set of rules. Null,
   /// nothing created, when fewer than two of the ids are subscriptions.
+  /// With [homeExit], a fetch finding no volunteers throws rather than
+  /// silently merging without the home exit it claims to have.
   Future<int?> createMergedProfile({
     required String label,
     required List<int> subscriptionIds,
+    bool homeExit = false,
+    Future<String> Function(String url)? homeExitFetch,
   }) async {
     final profiles = ref.read(profilesProvider);
     final appLocalizations = currentAppLocalizations;
+    final subscriptions = [
+      for (final id in subscriptionIds) ?profiles.getProfile(id),
+    ];
+    final definitions = homeExit
+        ? await _fetchHomeExitDefinitions(homeExitFetch)
+        : const <Map<String, dynamic>>[];
     final template = buildMergedProfileTemplate(
-      subscriptions: [
-        for (final id in subscriptionIds) ?profiles.getProfile(id),
-      ],
+      subscriptions: subscriptions,
       autoSelectName: appLocalizations.autoSelect,
       nodeSelectName: appLocalizations.nodeSelect,
+      homeProxyNames: [
+        for (final definition in definitions) definition['name'] as String,
+      ],
+      hasAiRegionNodes: await _hasAiRegionNodes(subscriptions),
     );
     if (template == null) {
       return null;
     }
+    final homeProxies = definitions.isEmpty
+        ? const <CustomProxy>[]
+        : await _saveHomeExitProxies(definitions);
     final profile = Profile.custom(label: label).copyWith(
       overrides: template.overrides,
       selectedMap: template.selectedMap,
@@ -282,7 +297,111 @@ class ProfilesAction extends _$ProfilesAction {
     putProfile(profile);
     ref.read(proxyGroupsProvider(profile.id).notifier).setAll(template.groups);
     ref.read(profileRulesProvider(profile.id).notifier).setAll(template.rules);
+    if (homeProxies.isNotEmpty) {
+      ref.read(proxyDialersProvider(profile.id).notifier).setAll({
+        for (final proxy in homeProxies) proxy.id: template.autoSelectGroupName,
+      });
+    }
     return profile.id;
+  }
+
+  Future<bool> _hasAiRegionNodes(List<Profile> subscriptions) async {
+    for (final subscription in subscriptions) {
+      try {
+        final file = await subscription.file;
+        if (!await file.exists()) {
+          continue;
+        }
+        if (await compute(hasAiRegionProxyNames, await file.readAsString())) {
+          return true;
+        }
+      } catch (_) {
+        continue;
+      }
+    }
+    return false;
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchHomeExitDefinitions(
+    Future<String> Function(String url)? fetch,
+  ) async {
+    final load =
+        fetch ??
+        (String url) async =>
+            (await request.getTextResponseForUrl(url)).data ?? '';
+    for (final source in homeExitSources) {
+      try {
+        final definitions = homeExitDefinitions(await load(source));
+        if (definitions.isNotEmpty) {
+          return definitions;
+        }
+      } catch (e) {
+        commonPrint.log(
+          'home exit list $source: ${compactError(e)}',
+          logLevel: LogLevel.warning,
+        );
+      }
+    }
+    throw MessageException(currentAppLocalizations.homeExitFetchFailed);
+  }
+
+  Future<List<CustomProxy>> _saveHomeExitProxies(
+    List<Map<String, dynamic>> definitions,
+  ) async {
+    final existing = [
+      for (final proxy in await database.customProxiesDao.query().get())
+        if (isHomeExitProxyName(proxy.name)) proxy,
+    ];
+    final refreshed = refreshedHomeExitProxies(existing, definitions);
+    final orders = indexing.generateNKeysBetween(
+      existing.map((proxy) => proxy.order).nonNulls.lastOrNull,
+      null,
+      refreshed.where((proxy) => proxy.order == null).length,
+    );
+    var nextOrder = 0;
+    final saved = [
+      for (final proxy in refreshed)
+        proxy.order == null
+            ? proxy.copyWith(order: orders[nextOrder++])
+            : proxy,
+    ];
+    await database.batch(
+      (b) => database.customProxiesDao.putAllWithBatch(b, saved),
+    );
+    await preferences.saveHomeExitFetchedAt(DateTime.now());
+    return saved;
+  }
+
+  /// Fresh volunteers once the list is six hours old; failures throw for
+  /// the caller to log, keeping the old exits.
+  Future<void> refreshHomeExit() async {
+    final existing = [
+      for (final proxy in await database.customProxiesDao.query().get())
+        if (isHomeExitProxyName(proxy.name)) proxy,
+    ];
+    if (existing.isEmpty) {
+      return;
+    }
+    final fetchedAt = await preferences.getHomeExitFetchedAt();
+    if (fetchedAt != null &&
+        fetchedAt.add(const Duration(hours: 6)).isAfter(DateTime.now())) {
+      return;
+    }
+    await _saveHomeExitProxies(await _fetchHomeExitDefinitions(null));
+    final current = ref.read(currentProfileProvider);
+    if (current == null || current.type != ProfileType.custom) {
+      return;
+    }
+    final slotNames = {for (final proxy in existing) proxy.name};
+    final groups = await database.proxyGroupsDao.query(current.id).get();
+    final usesHomeExit = groups.any(
+      (group) => (group.proxies ?? const []).any(slotNames.contains),
+    );
+    if (usesHomeExit) {
+      ref
+          .read(setupActionProvider.notifier)
+          .applyProfileDebounce(silence: true);
+    }
   }
 
   void touchProfile(int id) {

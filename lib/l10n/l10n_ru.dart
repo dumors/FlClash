@@ -2414,6 +2414,17 @@ class AppLocalizationsRu extends AppLocalizations {
       'Выберите не менее двух подписок, чтобы объединить их в один профиль с едиными правилами и автовыбором.';
 
   @override
+  String get homeExit => 'Домашний выход для Copilot';
+
+  @override
+  String get homeExitTip =>
+      'Трафик Copilot выходит через домашний интернет волонтёра (VPNGate) с дозвоном через автовыбор. Другие ИИ-сервисы используют узлы поддерживаемых регионов.';
+
+  @override
+  String get homeExitFetchFailed =>
+      'Не удалось получить список домашних выходов. Проверьте соединение и повторите или отключите домашний выход.';
+
+  @override
   String get autoSelect => 'Автовыбор';
 
   @override

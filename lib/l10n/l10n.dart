@@ -4467,6 +4467,24 @@ abstract class AppLocalizations {
   /// **'Select at least two subscriptions to merge into one profile with unified rules and auto-select.'**
   String get mergeSubscriptionsTip;
 
+  /// No description provided for @homeExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Home exit for Copilot'**
+  String get homeExit;
+
+  /// No description provided for @homeExitTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Copilot traffic leaves through a volunteer\'s home broadband (VPNGate), dialed through auto-select. Other AI services use region-preferred nodes.'**
+  String get homeExitTip;
+
+  /// No description provided for @homeExitFetchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not fetch the home-exit list. Check the connection and try again, or turn the home exit off.'**
+  String get homeExitFetchFailed;
+
   /// No description provided for @autoSelect.
   ///
   /// In en, this message translates to:

@@ -2299,6 +2299,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mergeSubscriptionsTip => '至少选择两个订阅，合并为一套统一分流、自动选择的配置。';
 
   @override
+  String get homeExit => 'Copilot 家宽出口';
+
+  @override
+  String get homeExitTip =>
+      'Copilot 流量借志愿者的家庭宽带出口（VPNGate），经自动选择前置；其它 AI 走地区优选节点。';
+
+  @override
+  String get homeExitFetchFailed => '家宽出口清单获取失败。检查网络后重试，或关闭家宽出口。';
+
+  @override
   String get autoSelect => '自动选择';
 
   @override

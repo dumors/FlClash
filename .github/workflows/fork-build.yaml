@@ -243,6 +243,9 @@ jobs:
 
   cleanup:
     name: Delete old workflow runs
+    # Paused 2026-12-28 at the owner's request: keep old builds for now.
+    # Remove this line to resume deleting every run except the latest.
+    if: false
     needs: [android-arm64, android-armv7, windows-amd64]
     runs-on: ubuntu-latest
     permissions:

@@ -2438,6 +2438,17 @@ class AppLocalizationsFr extends AppLocalizations {
       'Sélectionnez au moins deux abonnements à fusionner en un profil avec des règles unifiées et la sélection automatique.';
 
   @override
+  String get homeExit => 'Sortie domestique pour Copilot';
+
+  @override
+  String get homeExitTip =>
+      'Le trafic Copilot sort par la connexion domestique d\'un volontaire (VPNGate), via la sélection automatique. Les autres services d\'IA utilisent des nœuds de régions compatibles.';
+
+  @override
+  String get homeExitFetchFailed =>
+      'Impossible de récupérer la liste des sorties domestiques. Vérifiez la connexion et réessayez, ou désactivez la sortie domestique.';
+
+  @override
   String get autoSelect => 'Sélection automatique';
 
   @override

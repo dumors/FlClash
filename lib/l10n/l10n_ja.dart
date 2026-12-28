@@ -2308,6 +2308,17 @@ class AppLocalizationsJa extends AppLocalizations {
       '2つ以上のサブスクリプションを選ぶと、統一ルールと自動選択を備えた1つのプロファイルに統合されます。';
 
   @override
+  String get homeExit => 'Copilot 用ホーム出口';
+
+  @override
+  String get homeExitTip =>
+      'Copilot の通信は自動選択を経由してボランティアの家庭回線（VPNGate）から出ます。他の AI は対応リージョンのノードを使います。';
+
+  @override
+  String get homeExitFetchFailed =>
+      'ホーム出口リストを取得できませんでした。接続を確認して再試行するか、ホーム出口をオフにしてください。';
+
+  @override
   String get autoSelect => '自動選択';
 
   @override

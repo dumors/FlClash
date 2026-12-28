@@ -2,6 +2,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 
 import 'clash_config.dart';
+import 'home_exit.dart';
 import 'profile.dart';
 
 /// What a merged profile is created with: one auto-select group over every
@@ -13,11 +14,77 @@ typedef MergedProfileTemplate = ({
   ProfileOverrides overrides,
   Map<String, String> selectedMap,
   List<String> memberLabels,
+  List<String> homeProxyNames,
+  String? homeGroupName,
+  String autoSelectGroupName,
+  String? aiRegionGroupName,
 });
 
-/// Null when fewer than two distinct subscriptions are given. A subscription
-/// label is its provider name, so two subscriptions sharing one cannot both
-/// join; the first wins and the rest are left out.
+const aiRegionGroupName = 'AI 地区优选';
+
+const _junkFilter = r'(?i)剩余|到期|过期|重置|官网|订阅|流量|traffic|expire|reset|official';
+
+/// Regions the AI services accept; they refuse by region, not address
+/// type, so the AI group picks from nodes naming these alone.
+const _aiRegionWords =
+    '🇯🇵|🇺🇸|🇸🇬|🇰🇷|🇹🇼|🇦🇺|🇨🇦|🇬🇧|🇩🇪|🇳🇱|🇫🇷'
+    '|日本|东京|大阪|美国|洛杉矶|圣何塞|纽约|芝加哥|达拉斯|西雅图'
+    '|新加坡|韩国|首尔|台湾|台北|澳大利亚|澳洲|悉尼|加拿大|多伦多|温哥华'
+    '|英国|伦敦|德国|法兰克福|荷兰|阿姆斯特丹|法国|巴黎'
+    '|japan|tokyo|osaka|united states|america|los angeles|san jose'
+    '|new york|chicago|dallas|seattle|singapore|korea|seoul|taiwan|taipei'
+    '|australia|sydney|canada|toronto|vancouver|united kingdom|london'
+    '|germany|frankfurt|netherlands|amsterdam|france|paris|usa';
+const _aiRegionCodes = r'\b(?:JP|US|SG|KR|TW|AU|CA|GB|UK|DE|NL|FR)\b';
+const _aiExcludedWords = '🇭🇰|🇨🇳|🇷🇺|香港|中国|大陆|俄罗斯|hong ?kong|china|russia';
+const _aiExcludedCodes = r'\b(?:HK|CN|RU)\b';
+
+const aiRegionFilter = '(?i)$_aiRegionWords|(?-i:$_aiRegionCodes)';
+const aiRegionExcludeFilter =
+    '$_junkFilter|(?i)$_aiExcludedWords|(?-i:$_aiExcludedCodes)';
+
+final _aiRegionWordPattern = RegExp(_aiRegionWords, caseSensitive: false);
+final _aiRegionCodePattern = RegExp(_aiRegionCodes);
+final _aiExcludedWordPattern = RegExp(_aiExcludedWords, caseSensitive: false);
+final _aiExcludedCodePattern = RegExp(_aiExcludedCodes);
+
+bool isAiRegionProxyName(String name) {
+  if (_aiExcludedWordPattern.hasMatch(name) ||
+      _aiExcludedCodePattern.hasMatch(name)) {
+    return false;
+  }
+  return _aiRegionWordPattern.hasMatch(name) ||
+      _aiRegionCodePattern.hasMatch(name);
+}
+
+bool hasAiRegionProxyNames(String content) {
+  final Object? parsed;
+  try {
+    parsed = loadPlainYaml(content);
+  } catch (_) {
+    return false;
+  }
+  if (parsed is! Map) {
+    return false;
+  }
+  final proxies = parsed['proxies'];
+  if (proxies is! List) {
+    return false;
+  }
+  return proxies.any(
+    (proxy) =>
+        proxy is Map &&
+        proxy['name'] is String &&
+        isAiRegionProxyName(proxy['name'] as String),
+  );
+}
+
+/// Copilot alone refuses datacenter exits, so it alone takes home exits.
+const _copilotRules = [
+  'DOMAIN-SUFFIX,copilot.microsoft.com',
+  'DOMAIN-SUFFIX,sydney.bing.com',
+];
+
 // Per-service selectors default to the smart auto-select, which remembers
 // the best node per site; pinning one to a subscription overrides that
 // service alone, e.g. where a region blocks it.
@@ -37,8 +104,6 @@ const _serviceGroups = <String, List<String>>{
     'DOMAIN-SUFFIX,anthropic.com',
     'DOMAIN-SUFFIX,claude.ai',
     'DOMAIN,gemini.google.com',
-    'DOMAIN-SUFFIX,copilot.microsoft.com',
-    'DOMAIN-SUFFIX,sydney.bing.com',
     'DOMAIN,aistudio.google.com',
   ],
   'Streaming': [
@@ -55,25 +120,18 @@ const _serviceGroups = <String, List<String>>{
   ],
 };
 
+/// Null when fewer than two distinct subscriptions are given. A subscription
+/// label is its provider name, so two subscriptions sharing one cannot both
+/// join; the first wins and the rest are left out.
 MergedProfileTemplate? buildMergedProfileTemplate({
   required List<Profile> subscriptions,
   required String autoSelectName,
   required String nodeSelectName,
+  List<String> homeProxyNames = const [],
+  bool hasAiRegionNodes = false,
 }) {
-  final members = <Profile>[];
-  final memberLabels = <String>[];
-  for (final subscription in subscriptions) {
-    if (subscription.type == ProfileType.custom) {
-      continue;
-    }
-    final label = subscription.realLabel;
-    if (memberLabels.contains(label)) {
-      continue;
-    }
-    members.add(subscription);
-    memberLabels.add(label);
-  }
-  if (members.length < 2) {
+  final memberLabels = _memberLabels(subscriptions);
+  if (memberLabels.length < 2) {
     return null;
   }
   final taken = {...memberLabels, 'DIRECT', 'REJECT'};
@@ -94,36 +152,52 @@ MergedProfileTemplate? buildMergedProfileTemplate({
   final serviceNames = {
     for (final name in _serviceGroups.keys) name: freeName(name),
   };
+  final homeGroup = homeProxyNames.isEmpty ? null : freeName(homeExitGroupName);
+  final aiRegionGroup = hasAiRegionNodes ? freeName(aiRegionGroupName) : null;
   final groups = <ProxyGroup>[
     ProxyGroup(
       id: snowflake.id,
       name: nodeSelect,
       type: GroupType.Selector,
-      proxies: [autoSelect, 'DIRECT', 'REJECT', ...groupNames],
+      proxies: [autoSelect, ?homeGroup, 'DIRECT', 'REJECT', ...groupNames],
       defaultSelected: autoSelect,
     ),
-    ProxyGroup(
-      id: snowflake.id,
-      name: autoSelect,
-      // Smart remembers the best node per site and ejects failures; the
-      // bandwidth probe keeps it from settling on a low-delay node whose
-      // throughput cannot carry the site.
-      type: GroupType.Smart,
-      use: memberLabels,
-      url: defaultTestUrl,
-      interval: 600,
-      tolerance: 200,
-      bandwidthUrl: 'https://cachefly.cachefly.net/10mb.test',
-      bandwidthCandidates: 3,
-      excludeFilter: r'(?i)剩余|到期|过期|重置|官网|订阅|流量|traffic|expire|reset|official',
-    ),
+    _smartGroup(autoSelect, memberLabels),
+    if (aiRegionGroup != null)
+      _smartGroup(
+        aiRegionGroup,
+        memberLabels,
+        filter: aiRegionFilter,
+        exclude: aiRegionExcludeFilter,
+      ),
+    if (homeGroup != null)
+      ProxyGroup(
+        id: snowflake.id,
+        name: homeGroup,
+        type: GroupType.Fallback,
+        proxies: homeProxyNames,
+        url: defaultTestUrl,
+        interval: 600,
+        lazy: true,
+        timeout: 15000,
+      ),
     for (final name in _serviceGroups.keys)
       ProxyGroup(
         id: snowflake.id,
         name: serviceNames[name]!,
         type: GroupType.Selector,
-        proxies: [autoSelect, nodeSelect, ...groupNames],
-        defaultSelected: autoSelect,
+        proxies: name == 'AI'
+            ? [
+                ?aiRegionGroup,
+                ?homeGroup,
+                autoSelect,
+                nodeSelect,
+                ...groupNames,
+              ]
+            : [autoSelect, nodeSelect, ...groupNames],
+        defaultSelected: name == 'AI'
+            ? aiRegionGroup ?? autoSelect
+            : autoSelect,
       ),
     for (final (index, label) in memberLabels.indexed)
       ProxyGroup(
@@ -133,18 +207,11 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         use: [label],
       ),
   ];
-  final rules = [
-    for (final raw in [
-      'GEOSITE,private,DIRECT',
-      'GEOSITE,cn,DIRECT',
-      'GEOIP,LAN,DIRECT,no-resolve',
-      'GEOIP,CN,DIRECT,no-resolve',
-      for (final entry in _serviceGroups.entries)
-        for (final domain in entry.value) '$domain,${serviceNames[entry.key]}',
-      'MATCH,$nodeSelect',
-    ])
-      Rule.parse(raw),
-  ];
+  final rules = _mergedRules(
+    nodeSelect: nodeSelect,
+    serviceNames: serviceNames,
+    homeGroup: homeGroup,
+  );
   return (
     groups: groups,
     rules: rules,
@@ -158,8 +225,72 @@ MergedProfileTemplate? buildMergedProfileTemplate({
     ),
     selectedMap: {
       nodeSelect: autoSelect,
-      for (final name in serviceNames.values) name: autoSelect,
+      for (final entry in serviceNames.entries)
+        entry.value: entry.key == 'AI'
+            ? aiRegionGroup ?? autoSelect
+            : autoSelect,
     },
     memberLabels: memberLabels,
+    homeProxyNames: homeProxyNames,
+    homeGroupName: homeGroup,
+    autoSelectGroupName: autoSelect,
+    aiRegionGroupName: aiRegionGroup,
   );
+}
+
+ProxyGroup _smartGroup(
+  String name,
+  List<String> memberLabels, {
+  String? filter,
+  String? exclude,
+}) {
+  return ProxyGroup(
+    id: snowflake.id,
+    name: name,
+    // Smart picks per site; the bandwidth probe avoids fast-but-thin nodes.
+    type: GroupType.Smart,
+    use: memberLabels,
+    url: defaultTestUrl,
+    interval: 600,
+    tolerance: 200,
+    bandwidthUrl: 'https://cachefly.cachefly.net/10mb.test',
+    bandwidthCandidates: 3,
+    filter: filter,
+    excludeFilter: exclude ?? _junkFilter,
+  );
+}
+
+List<Rule> _mergedRules({
+  required String nodeSelect,
+  required Map<String, String> serviceNames,
+  required String? homeGroup,
+}) {
+  return [
+    for (final raw in [
+      'GEOSITE,private,DIRECT',
+      'GEOSITE,cn,DIRECT',
+      'GEOIP,LAN,DIRECT,no-resolve',
+      'GEOIP,CN,DIRECT,no-resolve',
+      for (final domain in _copilotRules)
+        '$domain,${homeGroup ?? serviceNames['AI']}',
+      for (final entry in _serviceGroups.entries)
+        for (final domain in entry.value) '$domain,${serviceNames[entry.key]}',
+      'MATCH,$nodeSelect',
+    ])
+      Rule.parse(raw),
+  ];
+}
+
+List<String> _memberLabels(List<Profile> subscriptions) {
+  final labels = <String>[];
+  for (final subscription in subscriptions) {
+    if (subscription.type == ProfileType.custom) {
+      continue;
+    }
+    final label = subscription.realLabel;
+    if (!labels.contains(label)) {
+      labels.add(label);
+    }
+  }
+  return labels;
 }

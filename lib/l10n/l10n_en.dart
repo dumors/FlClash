@@ -2413,6 +2413,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'Select at least two subscriptions to merge into one profile with unified rules and auto-select.';
 
   @override
+  String get homeExit => 'Home exit for Copilot';
+
+  @override
+  String get homeExitTip =>
+      'Copilot traffic leaves through a volunteer\'s home broadband (VPNGate), dialed through auto-select. Other AI services use region-preferred nodes.';
+
+  @override
+  String get homeExitFetchFailed =>
+      'Could not fetch the home-exit list. Check the connection and try again, or turn the home exit off.';
+
+  @override
   String get autoSelect => 'Auto select';
 
   @override

@@ -1,0 +1,150 @@
+import 'dart:convert';
+
+import 'package:fl_clash/models/models.dart';
+import 'package:test/test.dart';
+
+String _config({
+  String proto = 'tcp',
+  String remote = '203.0.113.10 443',
+  bool ca = true,
+  bool certKey = false,
+  bool tlsAuth = false,
+}) {
+  return [
+    'client',
+    'dev tun',
+    'proto $proto',
+    'remote $remote',
+    'cipher AES-256-GCM',
+    'data-ciphers AES-256-GCM:AES-128-GCM',
+    'auth SHA256',
+    'comp-lzo adaptive',
+    'ping 10',
+    'ping-restart 60',
+    if (tlsAuth) 'key-direction 1',
+    if (ca) '<ca>\nCA-PEM\n</ca>',
+    if (certKey) '<cert>\nCERT-PEM\n</cert>',
+    if (certKey) '<key>\nKEY-PEM\n</key>',
+    if (tlsAuth) '<tls-auth>\nTLS-PEM\n</tls-auth>',
+  ].join('\n');
+}
+
+String _row({
+  String ip = '203.0.113.10',
+  int score = 1000,
+  String country = 'JP',
+  int sessions = 5,
+  String operator = 'home user',
+  String? config,
+}) {
+  final encoded = base64.encode(utf8.encode(config ?? _config()));
+  return 'host,$ip,$score,10,1000000,Country,$country,$sessions,100,10,1000,2days,$operator,msg,$encoded';
+}
+
+void main() {
+  group('homeExitDefinitions', () {
+    test('parses a volunteer into an openvpn slot definition', () {
+      final definitions = homeExitDefinitions(
+        '*vpngate\n#HostName,IP,Score\n${_row(config: _config(certKey: true, tlsAuth: true))}\n',
+      );
+
+      expect(definitions, hasLength(1));
+      final definition = definitions.single;
+      expect(definition['name'], '家宽 1');
+      expect(definition['type'], 'openvpn');
+      expect(definition['server'], '203.0.113.10');
+      expect(definition['port'], 443);
+      expect(definition['proto'], 'tcp');
+      expect(definition['username'], 'vpn');
+      expect(definition['ca'], 'CA-PEM');
+      expect(definition['cert'], 'CERT-PEM');
+      expect(definition['key'], 'KEY-PEM');
+      expect(definition['tls-auth'], 'TLS-PEM');
+      expect(definition['key-direction'], '1');
+      expect(definition['cipher'], 'AES-256-GCM');
+      expect(definition['data-ciphers'], ['AES-256-GCM', 'AES-128-GCM']);
+      expect(definition['auth'], 'SHA256');
+      expect(definition['comp-lzo'], 'adaptive');
+      expect(definition['ping'], 10);
+      expect(definition['ping-restart'], 60);
+    });
+
+    test('rejects udp, academic, unsupported, busy and ca-less rows', () {
+      final csv = [
+        _row(
+          ip: '203.0.113.1',
+          config: _config(proto: 'udp'),
+        ),
+        _row(ip: '203.0.113.2', operator: 'Example University'),
+        _row(ip: '203.0.113.3', country: 'HK'),
+        _row(ip: '203.0.113.4', sessions: 41),
+        _row(ip: '203.0.113.5', config: _config(ca: false)),
+        _row(ip: '203.0.113.6', operator: 'cloud hosting'),
+      ].join('\n');
+
+      expect(homeExitDefinitions(csv), isEmpty);
+    });
+
+    test('round-robins countries and keeps one exit per /24', () {
+      String row(String ip, int score, [String country = 'JP']) => _row(
+        ip: ip,
+        score: score,
+        country: country,
+        config: _config(remote: '$ip 443'),
+      );
+      final csv = [
+        row('203.0.113.1', 900),
+        row('203.0.113.2', 800),
+        row('198.51.100.1', 700, 'US'),
+        row('192.0.2.1', 600),
+      ].join('\n');
+
+      final definitions = homeExitDefinitions(csv);
+
+      // JP first, then US, then the second JP subnet; the /24 twin of the
+      // first JP exit never joins.
+      expect(
+        [for (final definition in definitions) definition['server']],
+        ['203.0.113.1', '198.51.100.1', '192.0.2.1'],
+      );
+      expect(
+        [for (final definition in definitions) definition['name']],
+        ['家宽 1', '家宽 2', '家宽 3'],
+      );
+    });
+
+    test('caps the slots at ten', () {
+      final csv = [
+        for (var index = 0; index < 15; index++)
+          _row(ip: '203.0.$index.1', score: 1000 - index),
+      ].join('\n');
+
+      expect(homeExitDefinitions(csv), hasLength(homeExitProxyCount));
+    });
+  });
+
+  group('refreshedHomeExitProxies', () {
+    test('reuses slot ids and keeps unfilled slots out', () {
+      final existing = [
+        CustomProxy.fromDefinition({'name': '家宽 1', 'type': 'openvpn'}, id: 11),
+        CustomProxy.fromDefinition({'name': '家宽 2', 'type': 'openvpn'}, id: 12),
+      ];
+
+      final refreshed = refreshedHomeExitProxies(existing, [
+        {'name': '家宽 1', 'type': 'openvpn', 'server': '203.0.113.9'},
+        {'name': '家宽 3', 'type': 'openvpn', 'server': '203.0.113.8'},
+      ]);
+
+      expect(refreshed.map((proxy) => proxy.id), [11, isNot(12)]);
+      expect(refreshed.first.definition['server'], '203.0.113.9');
+      expect(refreshed.map((proxy) => proxy.name), ['家宽 1', '家宽 3']);
+    });
+  });
+
+  test('slot names are recognized', () {
+    expect(isHomeExitProxyName('家宽 1'), isTrue);
+    expect(isHomeExitProxyName('家宽 10'), isTrue);
+    expect(isHomeExitProxyName('家宽出口'), isFalse);
+    expect(homeExitProxyNames(3), ['家宽 1', '家宽 2', '家宽 3']);
+  });
+}

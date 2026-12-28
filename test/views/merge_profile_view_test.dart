@@ -15,14 +15,20 @@ import '../helpers/test_app.dart';
 import '../helpers/test_profiles.dart';
 
 class _RecordingProfilesAction extends ProfilesAction {
-  final merges = <({String label, List<int> subscriptionIds})>[];
+  final merges = <({String label, List<int> subscriptionIds, bool homeExit})>[];
 
   @override
   Future<int?> createMergedProfile({
     required String label,
     required List<int> subscriptionIds,
+    bool homeExit = false,
+    Future<String> Function(String url)? homeExitFetch,
   }) async {
-    merges.add((label: label, subscriptionIds: subscriptionIds));
+    merges.add((
+      label: label,
+      subscriptionIds: subscriptionIds,
+      homeExit: homeExit,
+    ));
     return 42;
   }
 }
@@ -97,6 +103,7 @@ void main() {
     expect(action.merges, hasLength(1));
     expect(action.merges.single.subscriptionIds, [panel.id, muse.id]);
     expect(action.merges.single.label, l10n.mergeSubscriptions);
+    expect(action.merges.single.homeExit, isTrue);
     expect(result, 42);
     expect(tester.takeException(), null);
   });

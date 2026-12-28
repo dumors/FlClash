@@ -187,6 +187,21 @@ class Preferences {
     await sharedPreferencesIns?.setString(bootRecordKey, json.encode(record));
   }
 
+  /// When the VPNGate volunteer list behind the home exits was fetched.
+  Future<DateTime?> getHomeExitFetchedAt() async {
+    final preferences = await _store.value;
+    final millis = preferences?.getInt(homeExitFetchedAtKey);
+    return millis == null ? null : DateTime.fromMillisecondsSinceEpoch(millis);
+  }
+
+  Future<void> saveHomeExitFetchedAt(DateTime fetchedAt) async {
+    final preferences = await _store.value;
+    await preferences?.setInt(
+      homeExitFetchedAtKey,
+      fetchedAt.millisecondsSinceEpoch,
+    );
+  }
+
   Future<void> clearPreferences() async {
     final sharedPreferencesIns = await _store.value;
     await sharedPreferencesIns?.clear();

@@ -22,6 +22,8 @@ class MergeSubscriptionsView extends ConsumerStatefulWidget {
 class _MergeSubscriptionsViewState
     extends ConsumerState<MergeSubscriptionsView> {
   final _selectedIds = <int>{};
+  var _homeExit = true;
+  var _creating = false;
   late final TextEditingController _labelController;
 
   @override
@@ -45,20 +47,41 @@ class _MergeSubscriptionsViewState
   }
 
   Future<void> _handleConfirm(List<Profile> subscriptions) async {
-    final label = _labelController.text.trim();
-    final id = await ref
-        .read(profilesActionProvider.notifier)
-        .createMergedProfile(
-          label: label.isEmpty
-              ? currentAppLocalizations.mergeSubscriptions
-              : label,
-          subscriptionIds: [
-            for (final subscription in subscriptions)
-              if (_selectedIds.contains(subscription.id)) subscription.id,
-          ],
+    if (_creating) {
+      return;
+    }
+    setState(() {
+      _creating = true;
+    });
+    try {
+      final label = _labelController.text.trim();
+      final id = await ref
+          .read(profilesActionProvider.notifier)
+          .createMergedProfile(
+            label: label.isEmpty
+                ? currentAppLocalizations.mergeSubscriptions
+                : label,
+            subscriptionIds: [
+              for (final subscription in subscriptions)
+                if (_selectedIds.contains(subscription.id)) subscription.id,
+            ],
+            homeExit: _homeExit,
+          );
+      if (id != null && mounted) {
+        Navigator.of(context).pop(id);
+      }
+    } catch (e) {
+      if (mounted) {
+        await dialogs.showAlert(
+          message: TextSpan(text: e is MessageException ? e.message : '$e'),
         );
-    if (id != null && mounted) {
-      Navigator.of(context).pop(id);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _creating = false;
+        });
+      }
     }
   }
 
@@ -69,7 +92,7 @@ class _MergeSubscriptionsViewState
       for (final profile in ref.watch(profilesProvider))
         if (profile.type != ProfileType.custom) profile,
     ];
-    final canConfirm = _selectedIds.length >= 2;
+    final canConfirm = _selectedIds.length >= 2 && !_creating;
     return Scaffold(
       title: appLocalizations.mergeSubscriptions,
       confirmationAction: canConfirm
@@ -90,6 +113,31 @@ class _MergeSubscriptionsViewState
                   hintText: appLocalizations.required,
                   textInputAction: TextInputAction.done,
                   inputFormatters: TextInputLimits.limit(TextInputLimits.name),
+                ),
+              ),
+            ],
+          ),
+          generateSection(
+            footer: appLocalizations.homeExitTip,
+            items: [
+              FormRow(
+                title: appLocalizations.homeExit,
+                onPressed: _creating
+                    ? null
+                    : () {
+                        setState(() {
+                          _homeExit = !_homeExit;
+                        });
+                      },
+                trailing: Switch(
+                  value: _homeExit,
+                  onChanged: _creating
+                      ? null
+                      : (value) {
+                          setState(() {
+                            _homeExit = value;
+                          });
+                        },
                 ),
               ),
             ],

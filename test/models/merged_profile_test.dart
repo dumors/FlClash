@@ -109,9 +109,10 @@ void main() {
         'PANEL',
         'muse',
       ]);
-      expect(groups['家宽出口']!.type, GroupType.Fallback);
+      expect(groups['家宽出口']!.type, GroupType.URLTest);
       expect(groups['家宽出口']!.proxies, ['家宽 1', '家宽 2']);
-      expect(groups['家宽出口']!.interval, 600);
+      expect(groups['家宽出口']!.interval, 300);
+      expect(groups['家宽出口']!.tolerance, 200);
       expect(groups['家宽出口']!.lazy, isFalse);
       expect(groups['家宽出口']!.timeout, 30000);
       expect(groups['AI 地区优选']!.type, GroupType.Smart);
@@ -252,9 +253,9 @@ void main() {
       );
       expect(carrier.type, GroupType.URLTest);
       expect(carrier.proxies, ['自动选择', 'WARP 1', 'WARP 2']);
-      expect(carrier.interval, 300);
+      expect(carrier.interval, 600);
       expect(carrier.tolerance, 100);
-      expect(carrier.timeout, 5000);
+      expect(carrier.timeout, 10000);
       expect(carrier.lazy, isFalse);
 
       final noHome = buildMergedProfileTemplate(

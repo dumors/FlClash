@@ -9,7 +9,7 @@ import 'clash_config.dart';
 /// no longer depends on a subscription node dialing arbitrary TCP.
 const warpCarrierGroupName = 'WARP 前置';
 const warpCarrierProxyPrefix = 'WARP ';
-const warpCarrierProxyCount = 12;
+const warpCarrierProxyCount = 36;
 
 const _fallbackServerPublicKey = 'bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=';
 
@@ -20,20 +20,46 @@ const _registrationVersions = [
   'v0i1909051800',
 ];
 
-/// WARP endpoints, ports staggered so one blocked port leaves others.
+/// WARP endpoints across Cloudflare's anycast nets, last octets and
+/// ports staggered so one blocked or slow endpoint leaves others;
+/// the carrier race picks whichever this ISP treats best.
 const warpEndpoints = <(String, int)>[
   ('162.159.192.1', 2408),
-  ('162.159.193.1', 2408),
-  ('162.159.195.1', 500),
-  ('188.114.96.1', 2408),
-  ('188.114.97.1', 1701),
-  ('188.114.98.1', 4500),
-  ('188.114.99.1', 2408),
-  ('8.6.112.1', 2408),
+  ('162.159.193.1', 500),
+  ('162.159.195.1', 1701),
+  ('188.114.96.1', 4500),
+  ('188.114.97.1', 4443),
+  ('188.114.98.1', 8443),
+  ('188.114.99.1', 8095),
   ('162.159.192.2', 500),
   ('162.159.193.2', 1701),
-  ('188.114.96.2', 4500),
-  ('188.114.97.2', 2408),
+  ('162.159.195.2', 4500),
+  ('188.114.96.2', 4443),
+  ('188.114.97.2', 8443),
+  ('188.114.98.2', 8095),
+  ('188.114.99.2', 2408),
+  ('162.159.192.3', 1701),
+  ('162.159.193.3', 4500),
+  ('162.159.195.3', 4443),
+  ('188.114.96.3', 8443),
+  ('188.114.97.3', 8095),
+  ('188.114.98.3', 2408),
+  ('188.114.99.3', 500),
+  ('162.159.192.5', 4500),
+  ('162.159.193.5', 4443),
+  ('162.159.195.5', 8443),
+  ('188.114.96.5', 8095),
+  ('188.114.97.5', 2408),
+  ('188.114.98.5', 500),
+  ('188.114.99.5', 1701),
+  ('162.159.192.8', 4443),
+  ('162.159.193.8', 8443),
+  ('162.159.195.8', 8095),
+  ('188.114.96.8', 2408),
+  ('188.114.97.8', 500),
+  ('188.114.98.8', 1701),
+  ('188.114.99.8', 4500),
+  ('8.6.112.1', 2408),
 ];
 
 bool isWarpCarrierProxyName(String name) =>

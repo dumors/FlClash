@@ -223,10 +223,12 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         // proven subscription front instead of blocking home exits.
         proxies: [autoSelect, ...warpCarrierNames],
         url: defaultTestUrl,
-        interval: 300,
+        interval: 600,
         tolerance: 100,
         lazy: false,
-        timeout: 5000,
+        // A cold auto-select probe (DNS, dial, TLS) can pass 5s and be
+        // marked dead, handing the race to a slow WARP by default.
+        timeout: 10000,
       ),
     if (aiRegionGroup != null)
       _smartGroup(
@@ -239,10 +241,13 @@ MergedProfileTemplate? buildMergedProfileTemplate({
       ProxyGroup(
         id: snowflake.id,
         name: homeGroup,
-        type: GroupType.Fallback,
+        // Race by latency: first-alive fallback parked on an 8s slot
+        // while a sub-second volunteer sat unused.
+        type: GroupType.URLTest,
         proxies: homeProxyNames,
         url: defaultTestUrl,
-        interval: 600,
+        interval: 300,
+        tolerance: 200,
         lazy: false,
         timeout: 30000,
       ),

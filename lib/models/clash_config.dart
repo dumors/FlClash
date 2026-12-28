@@ -2523,7 +2523,9 @@ abstract class PatchClashConfig with _$PatchClashConfig {
     @Default(true) @JsonKey(name: 'geo-auto-update') bool geoAutoUpdate,
     @Default(24) @JsonKey(name: 'geo-update-interval') int geoUpdateInterval,
     @Default(defaultTestUrl) @JsonKey(name: 'test-url') String testUrl,
-    @Default({})
+    // Unified delay on by default: without it a probe times the whole
+    // dial, TLS and HEAD, inflating every node several-fold.
+    @Default({GeneralOverrideKey.unifiedDelay})
     @JsonKey(
       name: _generalOverrideKeysJsonKey,
       fromJson: _generalOverrideKeysFromJson,

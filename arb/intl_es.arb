@@ -1573,5 +1573,15 @@
   "certificate": "Certificado",
   "mitmNoCertificateTip": "Descifrar HTTPS requiere un certificado raíz que FlClash genera en este dispositivo.",
   "generate": "Generar",
-  "mitmTrustNotGenerated": "No generado"
+  "mitmTrustNotGenerated": "No generado",
+  "warpTeam": "Cloudflare Zero Trust team",
+  "warpTeamName": "Team name",
+  "warpTeamToken": "Enrollment token (paste success-page link or token)",
+  "warpTeamTip": "Open <team>.cloudflareaccess.com/warp, sign in, and paste the com.cloudflare.warp:// link from the success page. It expires in about 60 seconds, so be quick. Once enrolled, the home-exit front prefers team WARP.",
+  "warpTeamEnroll": "Enroll team device",
+  "warpTeamEnrolled": "Enrolled team",
+  "warpTeamClear": "Clear team enrollment",
+  "warpTeamTokenInvalid": "Token not recognized. Paste the full com.cloudflare.warp:// link from the success page, or the token itself.",
+  "warpTeamTokenExpired": "Token expired (about 60 seconds). Refresh the team sign-in page and paste the fresh link right away.",
+  "warpTeamEnrollFailed": "Team enrollment failed:"
 }

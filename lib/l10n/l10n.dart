@@ -9554,6 +9554,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not generated'**
   String get mitmTrustNotGenerated;
+
+  /// No description provided for @warpTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloudflare Zero Trust team'**
+  String get warpTeam;
+
+  /// No description provided for @warpTeamName.
+  ///
+  /// In en, this message translates to:
+  /// **'Team name'**
+  String get warpTeamName;
+
+  /// No description provided for @warpTeamToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Enrollment token (paste success-page link or token)'**
+  String get warpTeamToken;
+
+  /// No description provided for @warpTeamTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Open <team>.cloudflareaccess.com/warp, sign in, and paste the com.cloudflare.warp:// link from the success page. It expires in about 60 seconds, so be quick. Once enrolled, the home-exit front prefers team WARP.'**
+  String get warpTeamTip;
+
+  /// No description provided for @warpTeamEnroll.
+  ///
+  /// In en, this message translates to:
+  /// **'Enroll team device'**
+  String get warpTeamEnroll;
+
+  /// No description provided for @warpTeamEnrolled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enrolled team'**
+  String get warpTeamEnrolled;
+
+  /// No description provided for @warpTeamClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear team enrollment'**
+  String get warpTeamClear;
+
+  /// No description provided for @warpTeamTokenInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Token not recognized. Paste the full com.cloudflare.warp:// link from the success page, or the token itself.'**
+  String get warpTeamTokenInvalid;
+
+  /// No description provided for @warpTeamTokenExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Token expired (about 60 seconds). Refresh the team sign-in page and paste the fresh link right away.'**
+  String get warpTeamTokenExpired;
+
+  /// No description provided for @warpTeamEnrollFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Team enrollment failed:'**
+  String get warpTeamEnrollFailed;
 }
 
 class _AppLocalizationsDelegate

@@ -295,4 +295,81 @@ void main() {
       );
     });
   });
+
+  group('zero trust team', () {
+    const jwt = 'eyJhbGciOiJSUzI1NiJ9.eyJlbWFpbCI6ImFAYi5jIn0.signature-part';
+
+    test('parses pasted enrollment url and bare jwt', () {
+      final url = parseWarpTeamEnrollment(
+        'com.cloudflare.warp://dumors.cloudflareaccess.com/auth?token=$jwt',
+      );
+      expect(url?.team, 'dumors');
+      expect(url?.token, jwt);
+      final bare = parseWarpTeamEnrollment('  $jwt  ');
+      expect(bare?.team, isNull);
+      expect(bare?.token, jwt);
+      expect(parseWarpTeamEnrollment('hello'), isNull);
+    });
+
+    test('registers team masque with jwt assertion header', () async {
+      final calls = <(String, Map<String, String>)>[];
+      Future<WarpHttpResponse> http(
+        String method,
+        String url,
+        Map<String, String> headers,
+        String? body,
+      ) async {
+        calls.add((method, headers));
+        if (method == 'POST') {
+          final payload = json.decode(body!) as Map<String, dynamic>;
+          expect(payload['name'], 'FlClash dumors');
+          expect(payload.containsKey('tos'), isFalse);
+          return (status: 200, body: json.encode(_registration()));
+        }
+        return (
+          status: 200,
+          body: json.encode({
+            'id': 'device-1',
+            'token': 'token-2',
+            'config': {
+              'peers': [
+                {'public_key': 'edge-key'},
+              ],
+              'interface': {
+                'addresses': {'v4': '172.16.0.2', 'v6': ''},
+              },
+            },
+          }),
+        );
+      }
+
+      final device = await registerTeamMasqueDevice(
+        http,
+        jwt: jwt,
+        team: 'dumors',
+        privateKeyBytes: List<int>.filled(32, 7),
+      );
+
+      expect(calls.first.$2['CF-Access-Jwt-Assertion'], jwt);
+      expect(device.ipv4, '172.16.0.2');
+      final definitions = warpTeamMasqueDefinitions(device);
+      expect(definitions, hasLength(16));
+      expect(definitions.first['server'], '162.159.197.1');
+      expect(definitions.first['sni'], 'zt-masque.cloudflareclient.com');
+    });
+
+    test('expired token is named as such', () async {
+      Future<WarpHttpResponse> http(
+        String method,
+        String url,
+        Map<String, String> headers,
+        String? body,
+      ) async => (status: 401, body: 'unauthorized');
+
+      await expectLater(
+        registerTeamWarpDevice(http, jwt: jwt, team: 'dumors'),
+        throwsA(isA<WarpTeamTokenExpiredException>()),
+      );
+    });
+  });
 }

@@ -5160,4 +5160,36 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mitmTrustNotGenerated => '未生成';
+
+  @override
+  String get warpTeam => 'Cloudflare Zero Trust 团队';
+
+  @override
+  String get warpTeamName => '团队名';
+
+  @override
+  String get warpTeamToken => '注册令牌（粘贴成功页链接或令牌）';
+
+  @override
+  String get warpTeamTip =>
+      '打开 <团队名>.cloudflareaccess.com/warp 登录，复制成功页的 com.cloudflare.warp:// 链接粘贴到这里，令牌约 60 秒过期，动作要快。注册后家宽前置优先走团队 WARP。';
+
+  @override
+  String get warpTeamEnroll => '注册团队设备';
+
+  @override
+  String get warpTeamEnrolled => '已注册团队';
+
+  @override
+  String get warpTeamClear => '清除团队注册';
+
+  @override
+  String get warpTeamTokenInvalid =>
+      '没认出令牌。粘贴成功页的 com.cloudflare.warp:// 完整链接，或令牌本身。';
+
+  @override
+  String get warpTeamTokenExpired => '令牌过期了（约 60 秒）。刷新团队登录页，拿到新链接马上粘贴重试。';
+
+  @override
+  String get warpTeamEnrollFailed => '团队注册失败：';
 }

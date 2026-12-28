@@ -5511,4 +5511,38 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get mitmTrustNotGenerated => 'No generado';
+
+  @override
+  String get warpTeam => 'Cloudflare Zero Trust team';
+
+  @override
+  String get warpTeamName => 'Team name';
+
+  @override
+  String get warpTeamToken =>
+      'Enrollment token (paste success-page link or token)';
+
+  @override
+  String get warpTeamTip =>
+      'Open <team>.cloudflareaccess.com/warp, sign in, and paste the com.cloudflare.warp:// link from the success page. It expires in about 60 seconds, so be quick. Once enrolled, the home-exit front prefers team WARP.';
+
+  @override
+  String get warpTeamEnroll => 'Enroll team device';
+
+  @override
+  String get warpTeamEnrolled => 'Enrolled team';
+
+  @override
+  String get warpTeamClear => 'Clear team enrollment';
+
+  @override
+  String get warpTeamTokenInvalid =>
+      'Token not recognized. Paste the full com.cloudflare.warp:// link from the success page, or the token itself.';
+
+  @override
+  String get warpTeamTokenExpired =>
+      'Token expired (about 60 seconds). Refresh the team sign-in page and paste the fresh link right away.';
+
+  @override
+  String get warpTeamEnrollFailed => 'Team enrollment failed:';
 }

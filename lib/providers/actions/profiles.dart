@@ -424,9 +424,90 @@ class ProfilesAction extends _$ProfilesAction {
     return saved;
   }
 
+  /// Enrolls this device into a Zero Trust team from a pasted
+  /// success-page URL or bare token. MASQUE registers first, then
+  /// WireGuard; either alone is enough. Throws [MessageException]
+  /// with a user-facing reason, token expiry named as such.
+  Future<void> enrollWarpTeam({
+    required String team,
+    required String tokenInput,
+    WarpHttp? warpHttp,
+  }) async {
+    final enrollment = parseWarpTeamEnrollment(tokenInput);
+    if (enrollment == null) {
+      throw MessageException(currentAppLocalizations.warpTeamTokenInvalid);
+    }
+    final teamName = enrollment.team ?? team.trim();
+    if (teamName.isEmpty) {
+      throw MessageException(currentAppLocalizations.warpTeamTokenInvalid);
+    }
+    WarpHttp httpFor(bool direct) {
+      return (method, url, headers, body) async {
+        final response = await request.sendJson(
+          method,
+          url,
+          headers: headers,
+          body: body,
+          direct: direct,
+        );
+        return (status: response.statusCode ?? 0, body: response.data ?? '');
+      };
+    }
+
+    final attempts = warpHttp != null
+        ? [warpHttp]
+        : [httpFor(false), httpFor(true)];
+    Object? lastError;
+    var enrolled = false;
+    for (final http in attempts) {
+      try {
+        final masque = await registerTeamMasqueDevice(
+          http,
+          jwt: enrollment.token,
+          team: teamName,
+        );
+        await preferences.saveWarpTeamMasqueDevice(masque.toJson());
+        enrolled = true;
+        break;
+      } on WarpTeamTokenExpiredException {
+        throw MessageException(currentAppLocalizations.warpTeamTokenExpired);
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    for (final http in attempts) {
+      try {
+        final device = await registerTeamWarpDevice(
+          http,
+          jwt: enrollment.token,
+          team: teamName,
+        );
+        await preferences.saveWarpTeamDevice(device.toJson());
+        enrolled = true;
+        break;
+      } on WarpTeamTokenExpiredException {
+        if (!enrolled) {
+          throw MessageException(currentAppLocalizations.warpTeamTokenExpired);
+        }
+        break;
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    if (!enrolled) {
+      throw MessageException(
+        '${currentAppLocalizations.warpTeamEnrollFailed} $lastError',
+      );
+    }
+    await preferences.saveWarpTeamName(teamName);
+  }
+
+  Future<void> clearWarpTeam() => preferences.clearWarpTeam();
+
   /// WARP carrier definitions, registering a device when the cached
   /// one is missing or stale. Failure degrades to no carrier: the
   /// merge still succeeds on the auto-select front it had before.
+  /// An enrolled Zero Trust team device wins over the free ones.
   Future<List<Map<String, dynamic>>> _warpCarrierDefinitions(
     WarpHttp? warpHttp,
     void Function()? onDegraded,
@@ -448,6 +529,21 @@ class ProfilesAction extends _$ProfilesAction {
         ? [warpHttp]
         : [httpFor(false), httpFor(true)];
     final definitions = <Map<String, dynamic>>[];
+    final teamMasque = WarpMasqueDevice.fromJson(
+      await preferences.getWarpTeamMasqueDevice(),
+    );
+    if (teamMasque != null) {
+      definitions.addAll(warpTeamMasqueDefinitions(teamMasque));
+    }
+    final teamDevice = WarpDevice.fromJson(
+      await preferences.getWarpTeamDevice(),
+    );
+    if (teamDevice != null) {
+      definitions.addAll(warpCarrierDefinitions(teamDevice));
+    }
+    if (definitions.isNotEmpty) {
+      return definitions;
+    }
     try {
       final cached = WarpDevice.fromJson(await preferences.getWarpDevice());
       if (cached != null && !cached.isStale) {

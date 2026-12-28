@@ -241,6 +241,57 @@ class Preferences {
     await preferences?.setString(warpMasqueDeviceKey, json.encode(device));
   }
 
+  Future<Map<String, dynamic>?> _getDevice(String key) async {
+    final preferences = await _store.value;
+    final raw = preferences?.getString(key);
+    if (raw == null) {
+      return null;
+    }
+    try {
+      final decoded = json.decode(raw);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>?> getWarpTeamDevice() =>
+      _getDevice(warpTeamDeviceKey);
+
+  Future<void> saveWarpTeamDevice(Map<String, dynamic> device) async {
+    final preferences = await _store.value;
+    await preferences?.setString(warpTeamDeviceKey, json.encode(device));
+  }
+
+  Future<Map<String, dynamic>?> getWarpTeamMasqueDevice() =>
+      _getDevice(warpTeamMasqueDeviceKey);
+
+  Future<void> saveWarpTeamMasqueDevice(Map<String, dynamic> device) async {
+    final preferences = await _store.value;
+    await preferences?.setString(warpTeamMasqueDeviceKey, json.encode(device));
+  }
+
+  Future<String?> getWarpTeamName() async {
+    final preferences = await _store.value;
+    return preferences?.getString(warpTeamNameKey);
+  }
+
+  Future<void> saveWarpTeamName(String? team) async {
+    final preferences = await _store.value;
+    if (team == null) {
+      await preferences?.remove(warpTeamNameKey);
+    } else {
+      await preferences?.setString(warpTeamNameKey, team);
+    }
+  }
+
+  Future<void> clearWarpTeam() async {
+    final preferences = await _store.value;
+    await preferences?.remove(warpTeamDeviceKey);
+    await preferences?.remove(warpTeamMasqueDeviceKey);
+    await preferences?.remove(warpTeamNameKey);
+  }
+
   Future<void> clearPreferences() async {
     final sharedPreferencesIns = await _store.value;
     await sharedPreferencesIns?.clear();

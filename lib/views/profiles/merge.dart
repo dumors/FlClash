@@ -24,7 +24,11 @@ class _MergeSubscriptionsViewState
   final _selectedIds = <int>{};
   var _homeExit = true;
   var _creating = false;
+  var _enrolling = false;
+  String? _enrolledTeam;
   late final TextEditingController _labelController;
+  late final TextEditingController _teamController;
+  late final TextEditingController _tokenController;
 
   @override
   void initState() {
@@ -32,12 +36,69 @@ class _MergeSubscriptionsViewState
     _labelController = TextEditingController(
       text: currentAppLocalizations.mergeSubscriptions,
     );
+    _teamController = TextEditingController(text: 'dumors');
+    _tokenController = TextEditingController();
+    preferences.getWarpTeamName().then((team) {
+      if (mounted && team != null) {
+        setState(() {
+          _enrolledTeam = team;
+          _teamController.text = team;
+        });
+      }
+    });
   }
 
   @override
   void dispose() {
     _labelController.dispose();
+    _teamController.dispose();
+    _tokenController.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleEnroll() async {
+    if (_enrolling) {
+      return;
+    }
+    setState(() {
+      _enrolling = true;
+    });
+    try {
+      await ref
+          .read(profilesActionProvider.notifier)
+          .enrollWarpTeam(
+            team: _teamController.text,
+            tokenInput: _tokenController.text,
+          );
+      final team = await preferences.getWarpTeamName();
+      if (mounted) {
+        setState(() {
+          _enrolledTeam = team;
+          _tokenController.clear();
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        await dialogs.showAlert(
+          message: TextSpan(text: e is MessageException ? e.message : '$e'),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _enrolling = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _handleClearTeam() async {
+    await ref.read(profilesActionProvider.notifier).clearWarpTeam();
+    if (mounted) {
+      setState(() {
+        _enrolledTeam = null;
+      });
+    }
   }
 
   void _handleToggle(int id) {
@@ -151,6 +212,37 @@ class _MergeSubscriptionsViewState
                         },
                 ),
               ),
+            ],
+          ),
+          generateSection(
+            footer: appLocalizations.warpTeamTip,
+            items: [
+              FormRow(
+                title: appLocalizations.warpTeamName,
+                trailing: FormRowTextField(
+                  controller: _teamController,
+                  hintText: appLocalizations.required,
+                  textInputAction: TextInputAction.next,
+                ),
+              ),
+              FormRow(
+                title: appLocalizations.warpTeamToken,
+                trailing: FormRowTextField(
+                  controller: _tokenController,
+                  textInputAction: TextInputAction.done,
+                ),
+              ),
+              FormRow(
+                title: _enrolledTeam == null
+                    ? appLocalizations.warpTeamEnroll
+                    : '${appLocalizations.warpTeamEnrolled}: $_enrolledTeam',
+                onPressed: _enrolling ? null : _handleEnroll,
+              ),
+              if (_enrolledTeam != null)
+                FormRow(
+                  title: appLocalizations.warpTeamClear,
+                  onPressed: _enrolling ? null : _handleClearTeam,
+                ),
             ],
           ),
           generateSection(

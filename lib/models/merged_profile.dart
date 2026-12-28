@@ -218,13 +218,15 @@ MergedProfileTemplate? buildMergedProfileTemplate({
       ProxyGroup(
         id: snowflake.id,
         name: carrierGroup,
-        type: GroupType.Fallback,
-        // Auto-select last: WARP down still leaves the proven path.
-        proxies: [...warpCarrierNames, autoSelect],
+        type: GroupType.URLTest,
+        // Auto-select first and in the race: a slow WARP loses to the
+        // proven subscription front instead of blocking home exits.
+        proxies: [autoSelect, ...warpCarrierNames],
         url: defaultTestUrl,
         interval: 300,
+        tolerance: 100,
         lazy: false,
-        timeout: 10000,
+        timeout: 5000,
       ),
     if (aiRegionGroup != null)
       _smartGroup(

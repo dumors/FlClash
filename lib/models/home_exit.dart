@@ -7,7 +7,7 @@ import 'clash_config.dart';
 const homeExitGroupName = '家宽出口';
 const homeExitProxyPrefix = '家宽 ';
 
-const homeExitProxyCount = 10;
+const homeExitProxyCount = 15;
 
 /// VPNGate's list, official first; the first source that answers wins.
 const homeExitSources = [
@@ -96,6 +96,12 @@ List<Map<String, dynamic>> homeExitDefinitions(String csv) {
     }
     if (a.publicVpn != b.publicVpn) {
       return a.publicVpn ? 1 : -1;
+    }
+    // A loaded volunteer handshakes slowly or not at all through a
+    // second hop, whatever its score says.
+    final bySessions = a.sessions.compareTo(b.sessions);
+    if (bySessions != 0) {
+      return bySessions;
     }
     final byScore = b.score.compareTo(a.score);
     if (byScore != 0) {

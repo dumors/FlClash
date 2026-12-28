@@ -236,7 +236,7 @@ void main() {
       expect(template.rules[gemini].ruleTarget, '家宽出口');
     });
 
-    test('warp carrier group falls back to auto-select last', () {
+    test('warp carrier group races auto-select by latency', () {
       final template = buildMergedProfileTemplate(
         subscriptions: [_subscription('PANEL'), _subscription('muse')],
         autoSelectName: '自动选择',
@@ -250,9 +250,11 @@ void main() {
       final carrier = template.groups.firstWhere(
         (group) => group.name == 'WARP 前置',
       );
-      expect(carrier.type, GroupType.Fallback);
-      expect(carrier.proxies, ['WARP 1', 'WARP 2', '自动选择']);
+      expect(carrier.type, GroupType.URLTest);
+      expect(carrier.proxies, ['自动选择', 'WARP 1', 'WARP 2']);
       expect(carrier.interval, 300);
+      expect(carrier.tolerance, 100);
+      expect(carrier.timeout, 5000);
       expect(carrier.lazy, isFalse);
 
       final noHome = buildMergedProfileTemplate(

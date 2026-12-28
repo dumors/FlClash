@@ -202,9 +202,28 @@ void main() {
       );
     });
 
-    test('caps the slots at ten', () {
+    test('less loaded volunteers rank first', () {
       final csv = [
-        for (var index = 0; index < 15; index++)
+        _row(
+          ip: '203.0.113.1',
+          score: 900,
+          sessions: 38,
+          config: _config(remote: '203.0.113.1 443'),
+        ),
+        _row(
+          ip: '192.0.2.1',
+          score: 500,
+          sessions: 3,
+          config: _config(remote: '192.0.2.1 443'),
+        ),
+      ].join('\n');
+
+      expect(homeExitDefinitions(csv).first['server'], '192.0.2.1');
+    });
+
+    test('caps the slots', () {
+      final csv = [
+        for (var index = 0; index < 20; index++)
           _row(ip: '203.0.$index.1', score: 1000 - index),
       ].join('\n');
 

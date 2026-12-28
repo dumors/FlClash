@@ -11,3 +11,6 @@ Simple Icons 13.0.0 carries no Disney+ icon; it is a generic streaming mark, not
 a reproduction of any Disney brand asset.
 
 Brand names and marks belong to their respective owners.
+
+The Microsoft Copilot icon is from Remix Icon (Apache License 2.0).
+Source: https://github.com/Remix-Design/RemixIcon

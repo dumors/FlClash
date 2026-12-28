@@ -313,10 +313,11 @@ class _BloomStartToggleState extends State<BloomStartToggle>
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
     final card = DashboardColors.of(context).card;
-    final primary = colorScheme.primary;
-    final ink = colorScheme.onPrimary;
+    // Off reads red, on reads green, whatever the theme accent is.
+    const offColor = Color(0xFFD64545);
+    const onColor = Color(0xFF2EAB66);
+    const ink = Color(0xFFFFFFFF);
     final size = widget.size;
     final glyph = widget.suspended ? AppGlyphs.wifiOff : AppGlyphs.power;
     return _StartPress(
@@ -326,6 +327,7 @@ class _BloomStartToggleState extends State<BloomStartToggle>
         animation: _controller,
         builder: (_, _) {
           final time = _controller.value;
+          final primary = Color.lerp(offColor, onColor, time)!;
           final disc = _layerAt(time, _discDelay);
           return CustomPaint(
             painter: _BloomPainter(

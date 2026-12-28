@@ -21,6 +21,7 @@ enum ServiceTarget {
   chatgpt('chatgpt', 'ChatGPT', 'openai'),
   claude('claude', 'Claude', 'claude'),
   gemini('gemini', 'Gemini', 'gemini'),
+  copilot('copilot', 'Copilot', 'copilot'),
   netflix('netflix', 'Netflix', 'netflix'),
   disneyPlus('disney-plus', 'Disney+', 'disneyplus'),
   primeVideo('prime-video', 'Prime Video', 'primevideo'),

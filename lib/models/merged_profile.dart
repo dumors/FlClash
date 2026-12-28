@@ -37,6 +37,8 @@ const _serviceGroups = <String, List<String>>{
     'DOMAIN-SUFFIX,anthropic.com',
     'DOMAIN-SUFFIX,claude.ai',
     'DOMAIN,gemini.google.com',
+    'DOMAIN-SUFFIX,copilot.microsoft.com',
+    'DOMAIN-SUFFIX,sydney.bing.com',
     'DOMAIN,aistudio.google.com',
   ],
   'Streaming': [

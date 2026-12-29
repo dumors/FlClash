@@ -85,7 +85,9 @@ const delayTestGuardDuration = Duration(seconds: 30);
 
 const delayTimedOutValue = -1;
 
-const probeTimeoutDuration = Duration(seconds: 10);
+/// Covers a cold home-exit handshake through the carrier; 10s timed
+/// Copilot and Gemini out while the chain itself answered in 554ms.
+const probeTimeoutDuration = Duration(seconds: 20);
 
 /// Spans a config load, whose providers, rule sets and url-test picks land
 /// over a few seconds, so a route moving with each costs one probe more.

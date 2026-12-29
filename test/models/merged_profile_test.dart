@@ -155,6 +155,15 @@ void main() {
       );
       expect(copilot, lessThan(gemini));
       expect(template.rules[gemini].ruleTarget, 'AI');
+      final claude = template.rules.indexWhere(
+        (rule) => rule.content == 'claude.ai',
+      );
+      final cnDirect = template.rules.indexWhere(
+        (rule) => rule.content == 'CN' && rule.ruleTarget == 'DIRECT',
+      );
+      expect(claude, isNonNegative);
+      expect(cnDirect, isNonNegative);
+      expect(claude, lessThan(cnDirect));
     });
 
     test('without plain region nodes gemini takes the home exits too', () {

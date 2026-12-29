@@ -357,15 +357,17 @@ List<Rule> _mergedRules({
   return [
     for (final raw in [
       'GEOSITE,private,DIRECT',
-      'GEOSITE,cn,DIRECT',
       'GEOIP,LAN,DIRECT,no-resolve',
-      'GEOIP,CN,DIRECT,no-resolve',
+      // Service domains precede the CN direct rules: an anycast address
+      // geolocated to CN would otherwise send AI traffic direct.
       for (final domain in _copilotRules)
         '$domain,${homeGroup ?? serviceNames['AI']}',
       for (final domain in _geminiRules)
         '$domain,${geminiHome ? homeGroup : serviceNames['AI']}',
       for (final entry in _serviceGroups.entries)
         for (final domain in entry.value) '$domain,${serviceNames[entry.key]}',
+      'GEOSITE,cn,DIRECT',
+      'GEOIP,CN,DIRECT,no-resolve',
       'MATCH,$nodeSelect',
     ])
       Rule.parse(raw),

@@ -7,7 +7,7 @@ import 'clash_config.dart';
 const homeExitGroupName = '家宽出口';
 const homeExitProxyPrefix = '家宽 ';
 
-const homeExitProxyCount = 15;
+const homeExitProxyCount = 24;
 
 /// VPNGate's list, official first; the first source that answers wins.
 const homeExitSources = [
@@ -32,6 +32,8 @@ const _countryRank = [
   'NL',
   'FR',
 ];
+
+const _nearCountries = {'JP', 'KR', 'TW', 'SG'};
 
 final _notHome = RegExp(
   r'academic|university|datacenter|data center|hosting|cloud',
@@ -119,26 +121,34 @@ List<Map<String, dynamic>> homeExitDefinitions(String csv) {
   };
   final picked = <_Volunteer>[];
   final subnets = <String>{};
-  final rounds = byCountry.values.fold(
-    0,
-    (longest, candidates) =>
-        candidates.length > longest ? candidates.length : longest,
-  );
-  for (
-    var round = 0;
-    round < rounds && picked.length < homeExitProxyCount;
-    round++
-  ) {
-    for (final country in _countryRank) {
+  // Nearby countries earn two slots per round: a far volunteer adds
+  // its own RTT on top of the carrier, whatever its score says.
+  final weighted = [
+    for (final country in _countryRank) ...[
+      country,
+      if (_nearCountries.contains(country)) country,
+    ],
+  ];
+  final taken = <String, int>{};
+  var progressed = true;
+  while (picked.length < homeExitProxyCount && progressed) {
+    progressed = false;
+    for (final country in weighted) {
       final candidates = byCountry[country]!;
-      if (round >= candidates.length) {
+      var index = taken[country] ?? 0;
+      while (index < candidates.length &&
+          subnets.contains(candidates[index].subnet)) {
+        index++;
+      }
+      taken[country] = index;
+      if (index >= candidates.length) {
         continue;
       }
-      final volunteer = candidates[round];
-      if (!subnets.add(volunteer.subnet)) {
-        continue;
-      }
+      final volunteer = candidates[index];
+      taken[country] = index + 1;
+      subnets.add(volunteer.subnet);
       picked.add(volunteer);
+      progressed = true;
       if (picked.length >= homeExitProxyCount) {
         break;
       }
@@ -170,7 +180,13 @@ _Volunteer? _volunteerOf(String line) {
     return null;
   }
   final sessions = int.tryParse(fields[7].trim()) ?? 0;
-  if (sessions > 40) {
+  if (sessions > 20) {
+    return null;
+  }
+  // VPNGate's ping is measured from its own servers; a volunteer
+  // already slow there will not get faster through a second hop.
+  final ping = int.tryParse(fields[3].trim());
+  if (ping != null && ping > 150) {
     return null;
   }
   final String config;
@@ -187,7 +203,7 @@ _Volunteer? _volunteerOf(String line) {
     ip: fields[1].trim(),
     country: country,
     score: int.tryParse(fields[2].trim()) ?? 0,
-    ping: int.tryParse(fields[3].trim()) ?? 1 << 30,
+    ping: ping ?? 1 << 30,
     speed: int.tryParse(fields[4].trim()) ?? 0,
     publicVpn: fields[0].trim().toLowerCase().startsWith('public-vpn'),
     sessions: sessions,
@@ -269,16 +285,35 @@ Map<String, dynamic>? _openVpnDefinition(String config) {
 
 /// Slots with definitions replaced in place, ids and order kept; a slot
 /// the new list no longer fills is left out rather than dangling.
+/// Slots named in [aliveNames] measured live on this device, so they
+/// keep their proven volunteer instead of an untested replacement;
+/// fresh definitions fill the remaining slots, skipping servers a
+/// kept slot already holds.
 List<CustomProxy> refreshedHomeExitProxies(
   List<CustomProxy> existing,
-  List<Map<String, dynamic>> definitions,
-) {
+  List<Map<String, dynamic>> definitions, {
+  Set<String> aliveNames = const {},
+}) {
   final byName = {for (final proxy in existing) proxy.name: proxy};
-  return [
+  final kept = <String, CustomProxy>{
+    for (final proxy in existing)
+      if (aliveNames.contains(proxy.name)) proxy.name: proxy,
+  };
+  final keptServers = {
+    for (final proxy in kept.values) proxy.definition['server'],
+  };
+  final fresh = [
     for (final definition in definitions)
-      if (byName[definition['name']] case final slot?)
-        slot.copyWith(definition: definition)
-      else
-        CustomProxy.fromDefinition(definition),
+      if (!keptServers.contains(definition['server'])) definition,
+  ].iterator;
+  return [
+    for (final name in homeExitProxyNames(homeExitProxyCount))
+      if (kept[name] case final slot?)
+        slot
+      else if (fresh.moveNext())
+        if (byName[name] case final slot?)
+          slot.copyWith(definition: {...fresh.current, 'name': name})
+        else
+          CustomProxy.fromDefinition({...fresh.current, 'name': name}),
   ];
 }

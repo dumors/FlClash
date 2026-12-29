@@ -729,6 +729,8 @@
   "homeExit": "Copilot 用ホーム出口",
   "homeExitTip": "Copilot の通信は自動選択を経由してボランティアの家庭回線（VPNGate）から出ます。他の AI は対応リージョンのノードを使います。",
   "homeExitFetchFailed": "ホーム出口リストを取得できませんでした。接続を確認して再試行するか、ホーム出口をオフにしてください。",
+  "homeExitRefresh": "ホーム出口を更新",
+  "homeExitRefreshed": "ホーム出口を更新しました。生存確認済みのスロットは元のボランティアを保持します。",
   "warpCarrierDegraded": "WARP 前置の登録に失敗しました。家寬出口は自動選択前置に切り替わり、そのまま使えます。",
   "autoSelect": "自動選択",
   "nodeSelect": "ノード選択",

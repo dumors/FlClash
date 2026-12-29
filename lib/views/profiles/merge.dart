@@ -26,6 +26,7 @@ class _MergeSubscriptionsViewState
   final _selectedIds = <int>{};
   var _homeExit = true;
   var _creating = false;
+  var _refreshingHome = false;
   var _enrolling = false;
   String? _enrolledTeam;
   late final TextEditingController _labelController;
@@ -227,6 +228,42 @@ class _MergeSubscriptionsViewState
                           });
                         },
                 ),
+              ),
+              FormRow(
+                title: appLocalizations.homeExitRefresh,
+                onPressed: _creating || _refreshingHome
+                    ? null
+                    : () async {
+                        setState(() {
+                          _refreshingHome = true;
+                        });
+                        try {
+                          await ref
+                              .read(profilesActionProvider.notifier)
+                              .refreshHomeExit(force: true);
+                          if (mounted) {
+                            await dialogs.showAlert(
+                              message: TextSpan(
+                                text: appLocalizations.homeExitRefreshed,
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            await dialogs.showAlert(
+                              message: TextSpan(
+                                text: e is MessageException ? e.message : '$e',
+                              ),
+                            );
+                          }
+                        } finally {
+                          if (mounted) {
+                            setState(() {
+                              _refreshingHome = false;
+                            });
+                          }
+                        }
+                      },
               ),
             ],
           ),

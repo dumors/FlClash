@@ -4485,6 +4485,18 @@ abstract class AppLocalizations {
   /// **'Could not fetch the home-exit list. Check the connection and try again, or turn the home exit off.'**
   String get homeExitFetchFailed;
 
+  /// No description provided for @homeExitRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh home exits'**
+  String get homeExitRefresh;
+
+  /// No description provided for @homeExitRefreshed.
+  ///
+  /// In en, this message translates to:
+  /// **'Home exits refreshed; slots that measured live keep their volunteer.'**
+  String get homeExitRefreshed;
+
   /// No description provided for @warpCarrierDegraded.
   ///
   /// In en, this message translates to:

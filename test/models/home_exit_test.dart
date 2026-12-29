@@ -118,11 +118,11 @@ void main() {
 
       final definitions = homeExitDefinitions(csv);
 
-      // JP first, then US, then the second JP subnet; the /24 twin of the
+      // Nearby JP earns two slots before US; the /24 twin of the
       // first JP exit never joins.
       expect(
         [for (final definition in definitions) definition['server']],
-        ['203.0.113.1', '198.51.100.1', '192.0.2.1'],
+        ['203.0.113.1', '192.0.2.1', '198.51.100.1'],
       );
       expect(
         [for (final definition in definitions) definition['name']],
@@ -207,7 +207,7 @@ void main() {
         _row(
           ip: '203.0.113.1',
           score: 900,
-          sessions: 38,
+          sessions: 18,
           config: _config(remote: '203.0.113.1 443'),
         ),
         _row(
@@ -223,7 +223,7 @@ void main() {
 
     test('caps the slots', () {
       final csv = [
-        for (var index = 0; index < 20; index++)
+        for (var index = 0; index < 30; index++)
           _row(ip: '203.0.$index.1', score: 1000 - index),
       ].join('\n');
 
@@ -243,10 +243,48 @@ void main() {
         {'name': '家宽 3', 'type': 'openvpn', 'server': '203.0.113.8'},
       ]);
 
-      expect(refreshed.map((proxy) => proxy.id), [11, isNot(12)]);
+      expect(refreshed.map((proxy) => proxy.id), [11, 12]);
       expect(refreshed.first.definition['server'], '203.0.113.9');
-      expect(refreshed.map((proxy) => proxy.name), ['家宽 1', '家宽 3']);
+      expect(refreshed.map((proxy) => proxy.name), ['家宽 1', '家宽 2']);
     });
+  });
+
+  test('loaded and high-ping volunteers are excluded', () {
+    final csv = [
+      _row(ip: '203.0.113.1', sessions: 21),
+      _row(ip: '192.0.2.1', ping: 200),
+      _row(ip: '198.51.100.1'),
+    ].join('\n');
+    expect(
+      [for (final d in homeExitDefinitions(csv)) d['server']],
+      ['203.0.113.10'],
+    );
+  });
+
+  test('alive slots keep their proven volunteer on refresh', () {
+    final existing = [
+      CustomProxy.fromDefinition({
+        'name': '家宽 1',
+        'type': 'openvpn',
+        'server': '203.0.113.1',
+      }, id: 11),
+      CustomProxy.fromDefinition({
+        'name': '家宽 2',
+        'type': 'openvpn',
+        'server': '192.0.2.1',
+      }, id: 12),
+    ];
+    final refreshed = refreshedHomeExitProxies(
+      existing,
+      [
+        {'name': '家宽 1', 'type': 'openvpn', 'server': '203.0.113.1'},
+        {'name': '家宽 2', 'type': 'openvpn', 'server': '198.51.100.1'},
+      ],
+      aliveNames: {'家宽 1'},
+    );
+    expect(refreshed.map((proxy) => proxy.id), [11, 12]);
+    expect(refreshed[0].definition['server'], '203.0.113.1');
+    expect(refreshed[1].definition['server'], '198.51.100.1');
   });
 
   test('slot names are recognized', () {

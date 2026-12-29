@@ -2424,6 +2424,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not fetch the home-exit list. Check the connection and try again, or turn the home exit off.';
 
   @override
+  String get homeExitRefresh => 'Refresh home exits';
+
+  @override
+  String get homeExitRefreshed =>
+      'Home exits refreshed; slots that measured live keep their volunteer.';
+
+  @override
   String get warpCarrierDegraded =>
       'WARP carrier registration failed. Home exits fall back to the auto-select front and still work.';
 

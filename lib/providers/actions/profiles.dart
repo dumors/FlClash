@@ -375,10 +375,21 @@ class ProfilesAction extends _$ProfilesAction {
   Future<List<CustomProxy>> _saveHomeExitProxies(
     List<Map<String, dynamic>> definitions,
   ) async {
+    final delayMap = ref.read(delayDataSourceProvider);
+    final aliveNames = <String>{
+      for (final delays in delayMap.values)
+        for (final entry in delays.entries)
+          if ((entry.value ?? 0) > 0 && isHomeExitProxyName(entry.key))
+            entry.key,
+    };
     final saved = await _saveSlotProxies(
       definitions,
       isHomeExitProxyName,
-      refreshedHomeExitProxies,
+      (existing, definitions) => refreshedHomeExitProxies(
+        existing,
+        definitions,
+        aliveNames: aliveNames,
+      ),
     );
     await preferences.saveHomeExitFetchedAt(DateTime.now());
     return saved;
@@ -689,16 +700,17 @@ class ProfilesAction extends _$ProfilesAction {
 
   /// Fresh volunteers once the list is six hours old; failures throw for
   /// the caller to log, keeping the old exits.
-  Future<void> refreshHomeExit() async {
+  Future<void> refreshHomeExit({bool force = false}) async {
     final existing = [
       for (final proxy in await database.customProxiesDao.query().get())
         if (isHomeExitProxyName(proxy.name)) proxy,
     ];
-    if (existing.isEmpty) {
+    if (existing.isEmpty && !force) {
       return;
     }
     final fetchedAt = await preferences.getHomeExitFetchedAt();
-    if (fetchedAt != null &&
+    if (!force &&
+        fetchedAt != null &&
         fetchedAt.add(const Duration(hours: 6)).isAfter(DateTime.now())) {
       return;
     }

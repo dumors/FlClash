@@ -2449,6 +2449,13 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo obtener la lista de salidas domésticas. Comprueba la conexión e inténtalo de nuevo, o desactiva la salida doméstica.';
 
   @override
+  String get homeExitRefresh => 'Actualizar salidas domésticas';
+
+  @override
+  String get homeExitRefreshed =>
+      'Salidas domésticas actualizadas; las ranuras activas conservan su voluntario.';
+
+  @override
   String get warpCarrierDegraded =>
       'El registro del transporte WARP falló. Las salidas domésticas usan la selección automática y siguen funcionando.';
 

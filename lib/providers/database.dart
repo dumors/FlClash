@@ -686,9 +686,9 @@ class ProfileRules extends _$ProfileRules
   Future<void> persistRule(Rule rule) =>
       database.rulesDao.putRule(rule, profileId: profileId);
 
-  void setAll(List<Rule> rules) {
+  Future<void> setAll(List<Rule> rules) {
     final orders = indexing.generateNKeys(rules.length);
-    optimistic(
+    return optimisticAsync(
       [
         for (final (index, rule) in rules.indexed)
           rule.copyWith(order: orders[index]),
@@ -818,13 +818,13 @@ class ProxyGroups extends _$ProxyGroups
     return true;
   }
 
-  void setAll(List<ProxyGroup> proxyGroups) {
+  Future<void> setAll(List<ProxyGroup> proxyGroups) {
     final orders = indexing.generateNKeys(proxyGroups.length);
     final next = [
       for (final (index, proxyGroup) in proxyGroups.indexed)
         proxyGroup.copyWith(profileId: profileId, order: orders[index]),
     ];
-    optimistic(
+    return optimisticAsync(
       next,
       () => database.batch(
         (b) => database.proxyGroupsDao.setProfileGroupsWithBatch(
@@ -1055,8 +1055,8 @@ class ProxyDialers extends _$ProxyDialers
     );
   }
 
-  void setAll(Map<int, String> dialers) {
-    optimistic(
+  Future<void> setAll(Map<int, String> dialers) {
+    return optimisticAsync(
       dialers,
       () => database.batch(
         (b) => database.proxyDialersDao.setProfileDialersWithBatch(

@@ -309,17 +309,26 @@ class ProfilesAction extends _$ProfilesAction {
     // optimistic put alone would race their writes and fail the foreign key.
     await database.profiles.put(profile.toCompanion());
     putProfile(profile);
-    ref.read(proxyGroupsProvider(profile.id).notifier).setAll(template.groups);
-    ref.read(profileRulesProvider(profile.id).notifier).setAll(template.rules);
-    if (homeProxies.isNotEmpty) {
-      ref.read(proxyDialersProvider(profile.id).notifier).setAll({
-        for (final proxy in homeProxies)
-          proxy.id:
-              template.carrierGroupName ??
-              template.frontGroupName ??
-              template.autoSelectGroupName,
-      });
-    }
+    // The writes land before the profile becomes current: applying reads
+    // the groups back from the database, and a merge that never becomes
+    // current leaves the previous merged profile serving its old groups.
+    await Future.wait([
+      ref
+          .read(proxyGroupsProvider(profile.id).notifier)
+          .setAll(template.groups),
+      ref
+          .read(profileRulesProvider(profile.id).notifier)
+          .setAll(template.rules),
+      if (homeProxies.isNotEmpty)
+        ref.read(proxyDialersProvider(profile.id).notifier).setAll({
+          for (final proxy in homeProxies)
+            proxy.id:
+                template.carrierGroupName ??
+                template.frontGroupName ??
+                template.autoSelectGroupName,
+        }),
+    ]);
+    ref.read(currentProfileIdProvider.notifier).value = profile.id;
     return profile.id;
   }
 

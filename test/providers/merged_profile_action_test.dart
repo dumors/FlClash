@@ -183,6 +183,77 @@ void main() {
     expect(await preferences.getWarpMasqueDevice(), isNotNull);
   });
 
+  test('merge over CF-labelled subscriptions becomes current', () async {
+    final testDatabase = useTestDatabase();
+    await mockPreferences();
+    final subscriptions = [
+      for (final label in ['CFNext', 'edgetunnel', 'edgetunnel(1)'])
+        Profile.normal(label: label, url: 'https://example.com/$label'),
+    ];
+    for (final subscription in subscriptions) {
+      final file = await subscription.file;
+      await file.parent.create(recursive: true);
+      await file.writeAsString('''
+proxies:
+  - {name: 'JP 电信优选[cf.example.com]', type: vless, server: cf.example.com, port: 443, uuid: x}
+  - {name: 'SG 电信优选[cdn.example.com]', type: vless, server: cdn.example.com, port: 443, uuid: x}
+''');
+    }
+    final container = ProviderContainer(
+      overrides: [
+        currentProfileIdProvider.overrideWithBuild(
+          (_, _) => subscriptions.first.id,
+        ),
+        profilesProvider.overrideWith(() => TestProfiles(subscriptions)),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final id = await container
+        .read(profilesActionProvider.notifier)
+        .createMergedProfile(
+          label: 'Merged',
+          subscriptionIds: [for (final s in subscriptions) s.id],
+          homeExit: true,
+          homeExitFetch: (_) async => _homeCsv(),
+          warpHttp: (method, url, headers, body) async => (
+            status: 200,
+            body: json.encode({
+              'id': 'device-1',
+              'token': 'token-1',
+              'warp_enabled': true,
+              'config': {
+                'client_id': base64.encode([1, 2, 3]),
+                'peers': [
+                  {'public_key': 'server-public-key'},
+                ],
+                'interface': {
+                  'addresses': {'v4': '172.16.0.2', 'v6': ''},
+                },
+              },
+            }),
+          ),
+        );
+
+    expect(id, isNotNull);
+    // No settling delay: the merge itself waits for its writes and
+    // switches to the new profile, so what applies is what was merged.
+    expect(container.read(currentProfileIdProvider), id);
+    final groups = await testDatabase.proxyGroupsDao.query(id!).get();
+    final byName = {for (final group in groups) group.name: group};
+    for (final service in ['YouTube', 'Streaming', 'AI']) {
+      expect(
+        byName[service]!.proxies,
+        containsAll(['WARP 前置', '家宽出口']),
+        reason: service,
+      );
+    }
+    expect(byName.keys, isNot(contains('AI 地区优选')));
+    expect(byName.keys, isNot(contains('前置通道')));
+    final profile = container.read(profilesProvider).getProfile(id);
+    expect(profile!.selectedMap['GLOBAL'], currentAppLocalizations.nodeSelect);
+  });
+
   test('a failed home-exit fetch creates nothing', () async {
     final testDatabase = useTestDatabase();
     await mockPreferences();

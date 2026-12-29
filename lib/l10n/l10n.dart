@@ -9576,8 +9576,32 @@ abstract class AppLocalizations {
   /// No description provided for @warpTeamTip.
   ///
   /// In en, this message translates to:
-  /// **'Open <team>.cloudflareaccess.com/warp, sign in, and paste the com.cloudflare.warp:// link from the success page. It expires in about 60 seconds, so be quick. Once enrolled, the home-exit front prefers team WARP.'**
+  /// **'Tap Open team sign-in page and sign in. On the Success page press F12, paste the copied console command, then paste the clipboard into the token field and enroll. The token expires in about 60 seconds. Once enrolled, the home-exit front prefers team WARP.'**
   String get warpTeamTip;
+
+  /// No description provided for @warpTeamOpenLogin.
+  ///
+  /// In en, this message translates to:
+  /// **'Open team sign-in page'**
+  String get warpTeamOpenLogin;
+
+  /// No description provided for @warpTeamCopyCommand.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy console command'**
+  String get warpTeamCopyCommand;
+
+  /// No description provided for @warpTeamImportOfficial.
+  ///
+  /// In en, this message translates to:
+  /// **'Import from official client'**
+  String get warpTeamImportOfficial;
+
+  /// No description provided for @warpTeamImportNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No official client registration found. Make sure official WARP is signed in to the team, or use sign-in above. Importing makes the official client sign in again.'**
+  String get warpTeamImportNotFound;
 
   /// No description provided for @warpTeamEnroll.
   ///

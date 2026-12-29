@@ -504,6 +504,83 @@ class ProfilesAction extends _$ProfilesAction {
 
   Future<void> clearWarpTeam() => preferences.clearWarpTeam();
 
+  /// Imports the official WARP client's team registration from its
+  /// local storage and enrolls our MASQUE key against it.
+  Future<void> importOfficialWarpTeam({required String team}) async {
+    final env = Platform.environment;
+    final roots = [
+      if (env['ProgramData'] != null) '${env['ProgramData']}\\Cloudflare',
+      if (env['LOCALAPPDATA'] != null) '${env['LOCALAPPDATA']}\\Cloudflare',
+      '/var/lib/cloudflare-warp',
+    ];
+    OfficialWarpRegistration? registration;
+    for (final root in roots) {
+      final dir = Directory(root);
+      if (!await dir.exists()) {
+        continue;
+      }
+      try {
+        await for (final entity in dir.list(recursive: true)) {
+          if (entity is! File) {
+            continue;
+          }
+          final name = entity.path.split(Platform.pathSeparator).last;
+          if (!name.endsWith('.json') && !name.endsWith('.xml')) {
+            continue;
+          }
+          try {
+            registration = parseOfficialWarpRegistration(
+              await entity.readAsString(),
+            );
+          } catch (_) {
+            continue;
+          }
+          if (registration != null) {
+            break;
+          }
+        }
+      } catch (_) {
+        continue;
+      }
+      if (registration != null) {
+        break;
+      }
+    }
+    if (registration == null) {
+      throw MessageException(currentAppLocalizations.warpTeamImportNotFound);
+    }
+    WarpHttp httpFor(bool direct) {
+      return (method, url, headers, body) async {
+        final response = await request.sendJson(
+          method,
+          url,
+          headers: headers,
+          body: body,
+          direct: direct,
+        );
+        return (status: response.statusCode ?? 0, body: response.data ?? '');
+      };
+    }
+
+    Object? lastError;
+    for (final http in [httpFor(false), httpFor(true)]) {
+      try {
+        final masque = await enrollMasqueWithRegistration(
+          http,
+          registration: registration,
+        );
+        await preferences.saveWarpTeamMasqueDevice(masque.toJson());
+        await preferences.saveWarpTeamName(team.trim());
+        return;
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    throw MessageException(
+      '${currentAppLocalizations.warpTeamEnrollFailed} $lastError',
+    );
+  }
+
   /// WARP carrier definitions, registering a device when the cached
   /// one is missing or stale. Failure degrades to no carrier: the
   /// merge still succeeds on the auto-select front it had before.

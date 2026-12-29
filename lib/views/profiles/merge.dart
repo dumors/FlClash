@@ -3,11 +3,13 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/views/profiles/warp_team_login.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Picks the subscriptions a merged profile spans. Pops with the new
 /// profile's id, or null when left without confirming.
@@ -59,6 +61,20 @@ class _MergeSubscriptionsViewState
   Future<void> _handleEnroll() async {
     if (_enrolling) {
       return;
+    }
+    if (_tokenController.text.trim().isEmpty) {
+      final team = _teamController.text.trim();
+      if (team.isEmpty) {
+        return;
+      }
+      final token = await BaseNavigator.push<String>(
+        context,
+        WarpTeamLoginView(team: team),
+      );
+      if (token == null || !mounted) {
+        return;
+      }
+      _tokenController.text = token;
     }
     setState(() {
       _enrolling = true;
@@ -226,6 +242,29 @@ class _MergeSubscriptionsViewState
                 ),
               ),
               FormRow(
+                title: appLocalizations.warpTeamOpenLogin,
+                onPressed: () {
+                  final team = _teamController.text.trim();
+                  if (team.isNotEmpty) {
+                    launchUrl(
+                      Uri.parse('https://$team.cloudflareaccess.com/warp'),
+                    );
+                  }
+                },
+              ),
+              FormRow(
+                title: appLocalizations.warpTeamCopyCommand,
+                onPressed: () {
+                  Clipboard.setData(
+                    const ClipboardData(
+                      text:
+                          "copy(document.getElementById('redirect-button')"
+                          ".getAttribute('onclick'))",
+                    ),
+                  );
+                },
+              ),
+              FormRow(
                 title: appLocalizations.warpTeamToken,
                 trailing: FormRowTextField(
                   controller: _tokenController,
@@ -237,6 +276,43 @@ class _MergeSubscriptionsViewState
                     ? appLocalizations.warpTeamEnroll
                     : '${appLocalizations.warpTeamEnrolled}: $_enrolledTeam',
                 onPressed: _enrolling ? null : _handleEnroll,
+              ),
+              FormRow(
+                title: appLocalizations.warpTeamImportOfficial,
+                onPressed: _enrolling
+                    ? null
+                    : () async {
+                        setState(() {
+                          _enrolling = true;
+                        });
+                        try {
+                          await ref
+                              .read(profilesActionProvider.notifier)
+                              .importOfficialWarpTeam(
+                                team: _teamController.text,
+                              );
+                          final team = await preferences.getWarpTeamName();
+                          if (mounted) {
+                            setState(() {
+                              _enrolledTeam = team;
+                            });
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            await dialogs.showAlert(
+                              message: TextSpan(
+                                text: e is MessageException ? e.message : '$e',
+                              ),
+                            );
+                          }
+                        } finally {
+                          if (mounted) {
+                            setState(() {
+                              _enrolling = false;
+                            });
+                          }
+                        }
+                      },
               ),
               if (_enrolledTeam != null)
                 FormRow(

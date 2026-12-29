@@ -259,7 +259,8 @@ WarpDevice? _deviceFromRegistration(
   if (decoded is! Map) {
     return null;
   }
-  final config = decoded['config'];
+  final root = decoded['result'] is Map ? decoded['result'] as Map : decoded;
+  final config = root['config'];
   if (config is! Map) {
     return fallback;
   }
@@ -297,11 +298,11 @@ WarpDevice? _deviceFromRegistration(
     serverPublicKey: peerKey is String && peerKey.isNotEmpty
         ? peerKey
         : fallback?.serverPublicKey ?? _fallbackServerPublicKey,
-    deviceId: decoded['id'] is String
-        ? decoded['id'] as String
+    deviceId: root['id'] is String
+        ? root['id'] as String
         : fallback?.deviceId ?? '',
-    token: decoded['token'] is String
-        ? decoded['token'] as String
+    token: root['token'] is String
+        ? root['token'] as String
         : fallback?.token ?? '',
     registeredAt: registeredAt,
   );
@@ -620,7 +621,8 @@ WarpMasqueDevice? _masqueFromRegistration(
   if (decoded is! Map) {
     return null;
   }
-  final config = decoded['config'];
+  final root = decoded['result'] is Map ? decoded['result'] as Map : decoded;
+  final config = root['config'];
   if (config is! Map) {
     return null;
   }
@@ -644,8 +646,8 @@ WarpMasqueDevice? _masqueFromRegistration(
     ipv6: addresses is Map && addresses['v6'] is String
         ? addresses['v6'] as String
         : '',
-    deviceId: decoded['id'] is String ? decoded['id'] as String : '',
-    token: decoded['token'] is String ? decoded['token'] as String : '',
+    deviceId: root['id'] is String ? root['id'] as String : '',
+    token: root['token'] is String ? root['token'] as String : '',
     registeredAt: registeredAt,
   );
 }
@@ -834,20 +836,16 @@ typedef WarpTeamEnrollment = ({String? team, String token});
 /// (the team auth URL with its token)
 /// or a bare JWT. Null when neither shape is present.
 WarpTeamEnrollment? parseWarpTeamEnrollment(String input) {
-  final text = input.trim();
-  final url = RegExp(
-    r'com\.cloudflare\.warp://([a-zA-Z0-9-]+)\.cloudflareaccess\.com/auth\?token=([^\s&]+)',
-  ).firstMatch(text);
-  if (url != null) {
-    return (team: url.group(1), token: Uri.decodeComponent(url.group(2)!));
-  }
   final jwt = RegExp(
     r'eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+',
-  ).firstMatch(text);
-  if (jwt != null) {
-    return (team: null, token: jwt.group(0)!);
+  ).firstMatch(input);
+  if (jwt == null) {
+    return null;
   }
-  return null;
+  final team = RegExp(
+    r'com\.cloudflare\.warp://([a-zA-Z0-9-]+)\.cloudflareaccess\.com/',
+  ).firstMatch(input);
+  return (team: team?.group(1), token: jwt.group(0)!);
 }
 
 /// The enrollment token expired before registration used it; the
@@ -858,40 +856,44 @@ class WarpTeamTokenExpiredException extends WarpRegistrationException {
 }
 
 Future<WarpHttpResponse> _teamRegister(
-  WarpHttp http,
-  String jwt,
-  Map<String, dynamic> body,
-) async {
-  Object? lastError;
-  for (final version in _registrationVersions) {
-    try {
-      final response =
-          await http('POST', 'https://api.cloudflareclient.com/$version/reg', {
-            'CF-Client-Version': 'a-6.35-4471',
-            'User-Agent': 'WARP for Android',
-            'Content-Type': 'application/json',
-            'CF-Access-Jwt-Assertion': jwt,
-          }, json.encode(body));
-      if (response.status == 401 || response.status == 403) {
-        throw const WarpTeamTokenExpiredException();
-      }
-      if (_isRateLimited(response)) {
-        lastError = WarpRegistrationException('rate limited on $version');
-        continue;
-      }
-      return response;
-    } on WarpTeamTokenExpiredException {
-      rethrow;
-    } catch (e) {
-      lastError = e;
-    }
+  WarpHttp http, {
+  required String jwt,
+  required String publicKey,
+  required String keyType,
+  required String tunnelType,
+  required DateTime registeredAt,
+}) async {
+  final response = await http(
+    'POST',
+    'https://api.devices.cloudflare.com/v0/reg',
+    {
+      'CF-Client-Version': 'linux-2026.7.1377.0',
+      'User-Agent': 'WARP for Linux',
+      'Content-Type': 'application/json',
+      'Cf-Access-Jwt-Assertion': jwt,
+    },
+    json.encode({
+      'type': 'linux',
+      'key': publicKey,
+      'key_type': keyType,
+      'tunnel_type': tunnelType,
+      'tos': registeredAt.toUtc().toIso8601String(),
+      'multi_user_enabled': true,
+      'physical_device_id': null,
+      'hardware_id': null,
+    }),
+  );
+  if (response.status == 401 || response.status == 403) {
+    throw const WarpTeamTokenExpiredException();
   }
-  throw WarpRegistrationException('team registration failed: $lastError');
+  return response;
 }
 
-String _serial(Random random) => [
-  for (var index = 0; index < 16; index++) random.nextInt(16).toRadixString(16),
-].join();
+String _errorDetail(WarpHttpResponse response) {
+  final body = response.body.trim();
+  final detail = body.length > 200 ? body.substring(0, 200) : body;
+  return 'answered ${response.status}${detail.isEmpty ? '' : ': $detail'}';
+}
 
 /// Registers a WireGuard device into a Zero Trust team with the
 /// enrollment JWT from the team's /warp success page.
@@ -906,17 +908,14 @@ Future<WarpDevice> registerTeamWarpDevice(
   final privateKey =
       privateKeyBytes ?? List<int>.generate(32, (_) => random.nextInt(256));
   final registeredAt = now ?? DateTime.now();
-  final response = await _teamRegister(http, jwt, {
-    'key': base64.encode(x25519PublicKey(privateKey)),
-    'install_id': '',
-    'fcm_token': '',
-    'model': 'PC',
-    'name': 'FlClash $team',
-    'serial_number': _serial(random),
-    'key_type': 'curve25519',
-    'tunnel_type': 'wireguard',
-    'locale': 'en_US',
-  });
+  final response = await _teamRegister(
+    http,
+    jwt: jwt,
+    publicKey: base64.encode(x25519PublicKey(privateKey)),
+    keyType: 'curve25519',
+    tunnelType: 'wireguard',
+    registeredAt: registeredAt,
+  );
   final device = _deviceFromRegistration(
     response,
     privateKey: base64.encode(privateKey),
@@ -924,14 +923,14 @@ Future<WarpDevice> registerTeamWarpDevice(
   );
   if (device == null) {
     throw WarpRegistrationException(
-      'team registration answered ${response.status}',
+      'team registration ${_errorDetail(response)}',
     );
   }
   return device;
 }
 
-/// Registers a MASQUE device into a Zero Trust team: the team
-/// WireGuard registration converted to secp256r1/masque.
+/// Registers a MASQUE device into a Zero Trust team directly,
+/// as the official client does with its default tunnel type.
 Future<WarpMasqueDevice> registerTeamMasqueDevice(
   WarpHttp http, {
   required String jwt,
@@ -940,12 +939,76 @@ Future<WarpMasqueDevice> registerTeamMasqueDevice(
   DateTime? now,
 }) async {
   final registeredAt = now ?? DateTime.now();
-  final teamDevice = await registerTeamWarpDevice(
+  final random = Random.secure();
+  var scalar =
+      privateKeyBytes ?? List<int>.generate(32, (_) => random.nextInt(256));
+  while (_p256Scalar(scalar) == BigInt.zero) {
+    scalar = List<int>.generate(32, (_) => random.nextInt(256));
+  }
+  final keyPair = p256KeyPair(scalar);
+  final response = await _teamRegister(
     http,
     jwt: jwt,
-    team: team,
-    now: registeredAt,
+    publicKey: keyPair.spki,
+    keyType: 'secp256r1',
+    tunnelType: 'masque',
+    registeredAt: registeredAt,
   );
+  final device = _masqueFromRegistration(
+    response,
+    privateKey: keyPair.sec1,
+    registeredAt: registeredAt,
+  );
+  if (device == null) {
+    throw WarpRegistrationException(
+      'team MASQUE registration ${_errorDetail(response)}',
+    );
+  }
+  return device;
+}
+
+/// An official-client registration: device id plus API token.
+typedef OfficialWarpRegistration = ({String deviceId, String apiToken});
+
+/// Extracts registration id and API token from official client
+/// storage: reg.json (registration_id/api_token) or Teams XML
+/// (correlation_id/warp_token). Null when neither is present.
+OfficialWarpRegistration? parseOfficialWarpRegistration(String content) {
+  String? field(List<String> names) {
+    for (final name in names) {
+      final json = RegExp('"$name"\\s*:\\s*"([^"]+)"').firstMatch(content);
+      if (json != null) {
+        return json.group(1);
+      }
+      final xml = RegExp('<$name>([^<]+)</$name>').firstMatch(content);
+      if (xml != null) {
+        return xml.group(1)?.trim();
+      }
+    }
+    return null;
+  }
+
+  final deviceId = field(['registration_id', 'correlation_id', 'device_id']);
+  final apiToken = field(['api_token', 'warp_token', 'access_token']);
+  if (deviceId == null ||
+      deviceId.isEmpty ||
+      apiToken == null ||
+      apiToken.isEmpty) {
+    return null;
+  }
+  return (deviceId: deviceId, apiToken: apiToken);
+}
+
+/// Enrolls our own MASQUE key against an existing registration,
+/// as usque enroll does. This rekeys that registration: the
+/// official client sharing it will need to sign in again.
+Future<WarpMasqueDevice> enrollMasqueWithRegistration(
+  WarpHttp http, {
+  required OfficialWarpRegistration registration,
+  List<int>? privateKeyBytes,
+  DateTime? now,
+}) async {
+  final registeredAt = now ?? DateTime.now();
   final random = Random.secure();
   var scalar =
       privateKeyBytes ?? List<int>.generate(32, (_) => random.nextInt(256));
@@ -958,12 +1021,13 @@ Future<WarpMasqueDevice> registerTeamMasqueDevice(
     try {
       final response = await http(
         'PATCH',
-        'https://api.cloudflareclient.com/$version/reg/${teamDevice.deviceId}',
+        'https://api.cloudflareclient.com/$version/reg/'
+            '${registration.deviceId}',
         {
           'CF-Client-Version': 'a-6.35-4471',
           'User-Agent': 'WARP for Android',
           'Content-Type': 'application/json',
-          'Authorization': 'Bearer ${teamDevice.token}',
+          'Authorization': 'Bearer ${registration.apiToken}',
         },
         json.encode({
           'key': keyPair.spki,
@@ -984,15 +1048,13 @@ Future<WarpMasqueDevice> registerTeamMasqueDevice(
         return device;
       }
       lastError = WarpRegistrationException(
-        'team masque conversion $version answered ${response.status}',
+        'official registration enroll ${_errorDetail(response)}',
       );
     } catch (e) {
       lastError = e;
     }
   }
-  throw WarpRegistrationException(
-    'team MASQUE registration failed: $lastError',
-  );
+  throw WarpRegistrationException('official import failed: $lastError');
 }
 
 /// Zero Trust MASQUE ingress: 162.159.197.0/24, H3 on .1/.2.

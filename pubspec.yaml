@@ -59,6 +59,7 @@ dependencies:
     path: plugins/prism_ui
   setup:
     path: plugins/setup
+  flutter_inappwebview: ^6.1.5
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -5172,7 +5172,20 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get warpTeamTip =>
-      '打开 <团队名>.cloudflareaccess.com/warp 登录，复制成功页的 com.cloudflare.warp:// 链接粘贴到这里，令牌约 60 秒过期，动作要快。注册后家宽前置优先走团队 WARP。';
+      '点「打开团队登录页」登录，看到 Success 后按 F12 打开控制台，粘贴复制好的命令回车，再把剪贴板内容粘贴到令牌框点注册。令牌约 60 秒过期，动作要快。注册后家宽前置优先走团队 WARP。';
+
+  @override
+  String get warpTeamOpenLogin => '打开团队登录页';
+
+  @override
+  String get warpTeamCopyCommand => '复制控制台命令';
+
+  @override
+  String get warpTeamImportOfficial => '从官方客户端导入';
+
+  @override
+  String get warpTeamImportNotFound =>
+      '没找到官方客户端的注册信息，请确认官方 WARP 已登录团队，或用上面的登录方式。导入会让官方客户端需要重新登录。';
 
   @override
   String get warpTeamEnroll => '注册团队设备';

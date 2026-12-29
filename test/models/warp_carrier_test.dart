@@ -308,39 +308,32 @@ void main() {
       final bare = parseWarpTeamEnrollment('  $jwt  ');
       expect(bare?.team, isNull);
       expect(bare?.token, jwt);
+      final onclick = parseWarpTeamEnrollment(
+        "window.location = 'com.cloudflare.warp://dumors"
+        ".cloudflareaccess.com/auth?token=$jwt';",
+      );
+      expect(onclick?.team, 'dumors');
+      expect(onclick?.token, jwt);
       expect(parseWarpTeamEnrollment('hello'), isNull);
     });
 
     test('registers team masque with jwt assertion header', () async {
-      final calls = <(String, Map<String, String>)>[];
+      final calls = <(String, String, Map<String, String>)>[];
       Future<WarpHttpResponse> http(
         String method,
         String url,
         Map<String, String> headers,
         String? body,
       ) async {
-        calls.add((method, headers));
-        if (method == 'POST') {
-          final payload = json.decode(body!) as Map<String, dynamic>;
-          expect(payload['name'], 'FlClash dumors');
-          expect(payload.containsKey('tos'), isFalse);
-          return (status: 200, body: json.encode(_registration()));
-        }
-        return (
-          status: 200,
-          body: json.encode({
-            'id': 'device-1',
-            'token': 'token-2',
-            'config': {
-              'peers': [
-                {'public_key': 'edge-key'},
-              ],
-              'interface': {
-                'addresses': {'v4': '172.16.0.2', 'v6': ''},
-              },
-            },
-          }),
-        );
+        calls.add((method, url, headers));
+        final payload = json.decode(body!) as Map<String, dynamic>;
+        expect(payload['type'], 'linux');
+        expect(payload['key_type'], 'secp256r1');
+        expect(payload['tunnel_type'], 'masque');
+        expect(payload['multi_user_enabled'], isTrue);
+        expect(payload.containsKey('physical_device_id'), isTrue);
+        expect(payload['physical_device_id'], isNull);
+        return (status: 200, body: json.encode({'result': _registration()}));
       }
 
       final device = await registerTeamMasqueDevice(
@@ -350,12 +343,49 @@ void main() {
         privateKeyBytes: List<int>.filled(32, 7),
       );
 
-      expect(calls.first.$2['CF-Access-Jwt-Assertion'], jwt);
+      expect(calls, hasLength(1));
+      expect(calls.single.$1, 'POST');
+      expect(calls.single.$2, 'https://api.devices.cloudflare.com/v0/reg');
+      expect(calls.single.$3['Cf-Access-Jwt-Assertion'], jwt);
       expect(device.ipv4, '172.16.0.2');
       final definitions = warpTeamMasqueDefinitions(device);
       expect(definitions, hasLength(16));
       expect(definitions.first['server'], '162.159.197.1');
       expect(definitions.first['sni'], 'zt-masque.cloudflareclient.com');
+    });
+
+    test('server error detail reaches the message', () async {
+      Future<WarpHttpResponse> http(
+        String method,
+        String url,
+        Map<String, String> headers,
+        String? body,
+      ) async => (status: 400, body: '{"errors":[{"message":"bad key"}]}');
+
+      await expectLater(
+        registerTeamWarpDevice(http, jwt: jwt, team: 'dumors'),
+        throwsA(
+          isA<WarpRegistrationException>().having(
+            (e) => e.message,
+            'message',
+            contains('400'),
+          ),
+        ),
+      );
+    });
+
+    test('parses official client registration storage', () {
+      final json = parseOfficialWarpRegistration(
+        '{"registration_id":"dev-1","api_token":"tok-1"}',
+      );
+      expect(json?.deviceId, 'dev-1');
+      expect(json?.apiToken, 'tok-1');
+      final xml = parseOfficialWarpRegistration(
+        '<correlation_id>dev-2</correlation_id>'
+        '<warp_token>tok-2</warp_token>',
+      );
+      expect(xml?.deviceId, 'dev-2');
+      expect(parseOfficialWarpRegistration('{}'), isNull);
     });
 
     test('expired token is named as such', () async {

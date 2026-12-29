@@ -5524,7 +5524,20 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get warpTeamTip =>
-      'Open <team>.cloudflareaccess.com/warp, sign in, and paste the com.cloudflare.warp:// link from the success page. It expires in about 60 seconds, so be quick. Once enrolled, the home-exit front prefers team WARP.';
+      'Tap Open team sign-in page and sign in. On the Success page press F12, paste the copied console command, then paste the clipboard into the token field and enroll. The token expires in about 60 seconds. Once enrolled, the home-exit front prefers team WARP.';
+
+  @override
+  String get warpTeamOpenLogin => 'Open team sign-in page';
+
+  @override
+  String get warpTeamCopyCommand => 'Copy console command';
+
+  @override
+  String get warpTeamImportOfficial => 'Import from official client';
+
+  @override
+  String get warpTeamImportNotFound =>
+      'No official client registration found. Make sure official WARP is signed in to the team, or use sign-in above. Importing makes the official client sign in again.';
 
   @override
   String get warpTeamEnroll => 'Enroll team device';

@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_windows/webview_windows.dart';
 
 /// Team sign-in inside the app: the success page's redirect to the
 /// com.cloudflare.warp scheme is intercepted (and its button read
@@ -17,6 +20,10 @@ class WarpTeamLoginView extends StatefulWidget {
 
 class _WarpTeamLoginViewState extends State<WarpTeamLoginView> {
   var _done = false;
+  WebViewController? _mobileController;
+  WebviewController? _windowsController;
+
+  String get _url => 'https://${widget.team}.cloudflareaccess.com/warp';
 
   void _finish(String? input) {
     if (_done || input == null) {
@@ -31,34 +38,79 @@ class _WarpTeamLoginViewState extends State<WarpTeamLoginView> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    if (Platform.isWindows) {
+      _initWindows();
+    } else {
+      _mobileController = WebViewController()
+        ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..setNavigationDelegate(
+          NavigationDelegate(
+            onNavigationRequest: (request) {
+              if (request.url.startsWith('com.cloudflare.warp://')) {
+                _finish(request.url);
+                return NavigationDecision.prevent;
+              }
+              return NavigationDecision.navigate;
+            },
+            onPageFinished: (_) async {
+              final onclick = await _mobileController
+                  ?.runJavaScriptReturningResult(
+                    "document.getElementById('redirect-button')"
+                    "?.getAttribute('onclick') ?? ''",
+                  );
+              _finish(onclick?.toString());
+            },
+          ),
+        )
+        ..loadRequest(Uri.parse(_url));
+    }
+  }
+
+  Future<void> _initWindows() async {
+    final controller = WebviewController();
+    _windowsController = controller;
+    await controller.initialize();
+    controller.url.listen((url) {
+      if (url.startsWith('com.cloudflare.warp://')) {
+        _finish(url);
+      }
+    });
+    controller.loadingState.listen((state) async {
+      if (state == LoadingState.navigationCompleted) {
+        try {
+          final onclick = await controller.executeScript(
+            "document.getElementById('redirect-button')"
+            "?.getAttribute('onclick') ?? ''",
+          );
+          _finish(onclick?.toString());
+        } catch (_) {
+          // The redirect intercept still catches the token.
+        }
+      }
+    });
+    await controller.loadUrl(_url);
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    _windowsController?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       title: widget.team,
-      body: InAppWebView(
-        initialUrlRequest: URLRequest(
-          url: WebUri('https://${widget.team}.cloudflareaccess.com/warp'),
-        ),
-        initialSettings: InAppWebViewSettings(
-          javaScriptEnabled: true,
-          useShouldOverrideUrlLoading: true,
-        ),
-        shouldOverrideUrlLoading: (controller, action) async {
-          final url = action.request.url?.toString() ?? '';
-          if (url.startsWith('com.cloudflare.warp://')) {
-            _finish(url);
-            return NavigationActionPolicy.CANCEL;
-          }
-          return NavigationActionPolicy.ALLOW;
-        },
-        onLoadStop: (controller, url) async {
-          final onclick = await controller.evaluateJavascript(
-            source:
-                "document.getElementById('redirect-button')"
-                "?.getAttribute('onclick') ?? ''",
-          );
-          _finish(onclick?.toString());
-        },
-      ),
+      body: Platform.isWindows
+          ? (_windowsController?.value.isInitialized ?? false)
+                ? Webview(_windowsController!)
+                : const SizedBox.shrink()
+          : WebViewWidget(controller: _mobileController!),
     );
   }
 }

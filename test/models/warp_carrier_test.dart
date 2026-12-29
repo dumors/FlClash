@@ -141,7 +141,7 @@ void main() {
       final definitions = warpCarrierDefinitions(device);
 
       expect(definitions, hasLength(warpCarrierProxyCount));
-      expect(definitions.first['name'], 'WARP 1');
+      expect(definitions.first['name'], '免费 WARP 1');
       expect(definitions.first['type'], 'wireguard');
       expect(definitions.first['ip'], '172.16.0.2');
       expect(definitions.first['mtu'], 1280);
@@ -264,7 +264,7 @@ void main() {
       final definitions = warpMasqueDefinitions(device);
 
       expect(definitions, hasLength(28));
-      expect(definitions.first['name'], 'WARP H3 1');
+      expect(definitions.first['name'], '免费 WARP H3 1');
       expect(definitions.first['type'], 'masque');
       expect(definitions.first.containsKey('network'), isFalse);
       expect(definitions.first['server'], '162.159.198.1');
@@ -283,7 +283,7 @@ void main() {
             ),
         isTrue,
       );
-      expect(definitions[14]['name'], 'WARP H2 1');
+      expect(definitions[14]['name'], '免费 WARP H2 1');
       expect(definitions[14]['network'], 'h2');
       expect(definitions[14]['server'], '162.159.198.2');
       expect(definitions[14]['port'], 443);
@@ -293,6 +293,45 @@ void main() {
         ),
         isTrue,
       );
+    });
+  });
+
+  group('carrier naming', () {
+    test('team slots are named apart from free slots', () {
+      final device = WarpMasqueDevice(
+        privateKey: 'sec1',
+        serverPublicKey: 'edge',
+        ipv4: '172.16.0.2',
+        ipv6: '',
+        deviceId: 'd',
+        token: 't',
+        registeredAt: DateTime(2026),
+      );
+      final team = warpTeamMasqueDefinitions(device);
+      expect(team.first['name'], '团队 WARP H3 1');
+      expect(
+        team.every(
+          (definition) => isWarpCarrierProxyName(definition['name'] as String),
+        ),
+        isTrue,
+      );
+      expect(isWarpCarrierProxyName('WARP H3 1'), isTrue);
+    });
+
+    test('legacy slots migrate to the new name keeping id and order', () {
+      final legacy = CustomProxy.fromDefinition({
+        'name': 'WARP H3 1',
+        'type': 'masque',
+      }, id: 42).copyWith(order: 'a0');
+      final refreshed = refreshedWarpCarrierProxies(
+        [legacy],
+        [
+          {'name': '团队 WARP H3 1', 'type': 'masque', 'server': 'x'},
+        ],
+      );
+      expect(refreshed.single.id, 42);
+      expect(refreshed.single.order, 'a0');
+      expect(refreshed.single.name, '团队 WARP H3 1');
     });
   });
 

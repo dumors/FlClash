@@ -40,6 +40,7 @@ void main() {
       expect(groups['节点选择']!.defaultSelected, '自动选择');
       expect(groups['PANEL']!.use, ['PANEL']);
       expect(template.selectedMap, {
+        'GLOBAL': '节点选择',
         '节点选择': '自动选择',
         'YouTube': '自动选择',
         'AI': '自动选择',
@@ -312,7 +313,7 @@ void main() {
         (group) => group.type == GroupType.Smart,
       );
       expect(auto.use, ['自动选择', 'DIRECT']);
-      expect(template.selectedMap.values.toSet(), {auto.name});
+      expect(template.selectedMap.values.toSet(), {auto.name, '节点选择'});
     });
   });
 
@@ -384,6 +385,41 @@ void main() {
         ).plainNodes,
         0,
       );
+    });
+
+    test('scan applies the subscription prefix the core filters see', () {
+      const content =
+          'proxies:\n'
+          '  - {name: "JP Tokyo 01", type: ss}\n'
+          '  - {name: "US Los Angeles 01", type: ss}\n';
+      final raw = scanMergedProxyNames(content);
+      expect(raw.aiRegionNodes, 2);
+      // A CFNext label prefixes every node into the CF-class exclude
+      // filter, so the region group would be an empty shell.
+      final prefixed = scanMergedProxyNames(content, label: 'CFNext');
+      expect(prefixed.aiRegionNodes, 0);
+      expect(prefixed.plainNodes, 0);
+    });
+
+    test('service selectors offer the carrier and home exits', () {
+      final template = buildMergedProfileTemplate(
+        subscriptions: [_subscription('CFNext'), _subscription('edgetunnel')],
+        autoSelectName: '自动选择',
+        nodeSelectName: '节点选择',
+        homeProxyNames: ['家宽 1'],
+        warpCarrierNames: ['团队 WARP H3 1'],
+      )!;
+      final groups = {for (final group in template.groups) group.name: group};
+      for (final service in ['YouTube', 'Streaming', 'AI']) {
+        expect(
+          groups[service]!.proxies,
+          containsAll(['WARP 前置', '家宽出口']),
+          reason: service,
+        );
+      }
+      expect(groups.keys, isNot(contains('AI 地区优选')));
+      expect(template.selectedMap['AI'], '自动选择');
+      expect(template.selectedMap['GLOBAL'], '节点选择');
     });
 
     test('all-cf subscriptions with stray plain nodes build no shell groups', () {

@@ -83,7 +83,11 @@ bool isAiRegionProxyName(String name) {
 /// enough of these exist, never as an empty shell.
 typedef MergedProxyScan = ({int aiRegionNodes, int plainNodes});
 
-MergedProxyScan scanMergedProxyNames(String content) {
+/// [label] is the subscription label the merged profile prefixes onto
+/// every node name; the core filters run on the prefixed name, so the
+/// scan must too, or a label like CFNext excludes its own nodes after
+/// the scan counted them.
+MergedProxyScan scanMergedProxyNames(String content, {String label = ''}) {
   const none = (aiRegionNodes: 0, plainNodes: 0);
   final Object? parsed;
   try {
@@ -104,7 +108,9 @@ MergedProxyScan scanMergedProxyNames(String content) {
     if (proxy is! Map || proxy['name'] is! String) {
       continue;
     }
-    final name = proxy['name'] as String;
+    final name = label.isEmpty
+        ? proxy['name'] as String
+        : '[$label] ${proxy['name']}';
     if (_junkPattern.hasMatch(name) || isCfClassProxyName(name)) {
       continue;
     }
@@ -273,11 +279,18 @@ MergedProfileTemplate? buildMergedProfileTemplate({
             ? [
                 ?aiRegionGroup,
                 ?homeGroup,
+                ?carrierGroup,
                 autoSelect,
                 nodeSelect,
                 ...groupNames,
               ]
-            : [autoSelect, nodeSelect, ...groupNames],
+            : [
+                autoSelect,
+                ?carrierGroup,
+                ?homeGroup,
+                nodeSelect,
+                ...groupNames,
+              ],
         defaultSelected: name == 'AI'
             ? aiRegionGroup ?? autoSelect
             : autoSelect,
@@ -309,6 +322,9 @@ MergedProfileTemplate? buildMergedProfileTemplate({
       },
     ),
     selectedMap: {
+      // The core's GLOBAL lists DIRECT first; global mode must not
+      // silently exit through the user's own connection.
+      'GLOBAL': nodeSelect,
       nodeSelect: autoSelect,
       for (final entry in serviceNames.entries)
         entry.value: entry.key == 'AI'

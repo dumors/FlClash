@@ -64,7 +64,7 @@ void main() {
     expect(groups.map((group) => group.name), containsAll(['PANEL', 'muse']));
     expect(groups, hasLength(7));
     final rules = await testDatabase.rulesDao.queryProfileRules(id).get();
-    expect(rules, hasLength(30));
+    expect(rules, hasLength(38));
   });
 
   test('home exit slots dial through auto-select', () async {

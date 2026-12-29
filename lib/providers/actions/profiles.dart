@@ -334,9 +334,11 @@ class ProfilesAction extends _$ProfilesAction {
         if (!await file.exists()) {
           continue;
         }
+        final content = await file.readAsString();
+        final label = subscription.realLabel;
         final scan = await compute(
-          scanMergedProxyNames,
-          await file.readAsString(),
+          (input) => scanMergedProxyNames(input.$1, label: input.$2),
+          (content, label),
         );
         aiRegionNodes += scan.aiRegionNodes;
         plainNodes += scan.plainNodes;
@@ -616,7 +618,9 @@ class ProfilesAction extends _$ProfilesAction {
       await preferences.getWarpTeamDevice(),
     );
     if (teamDevice != null) {
-      definitions.addAll(warpCarrierDefinitions(teamDevice));
+      definitions.addAll(
+        warpCarrierDefinitions(teamDevice, prefix: teamWarpCarrierProxyPrefix),
+      );
     }
     if (definitions.isNotEmpty) {
       return definitions;

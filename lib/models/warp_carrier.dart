@@ -9,6 +9,8 @@ import 'clash_config.dart';
 /// no longer depends on a subscription node dialing arbitrary TCP.
 const warpCarrierGroupName = 'WARP 前置';
 const warpCarrierProxyPrefix = 'WARP ';
+const teamWarpCarrierProxyPrefix = '团队 WARP ';
+const freeWarpCarrierProxyPrefix = '免费 WARP ';
 const warpCarrierProxyCount = 36;
 
 const _fallbackServerPublicKey = 'bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=';
@@ -62,12 +64,15 @@ const warpEndpoints = <(String, int)>[
   ('188.114.96.8', 2408),
 ];
 
-bool isWarpCarrierProxyName(String name) =>
-    RegExp('^$warpCarrierProxyPrefix(H[23] )?\\d+\$').hasMatch(name);
+bool isWarpCarrierProxyName(String name) => RegExp(
+  '^(?:$warpCarrierProxyPrefix|$teamWarpCarrierProxyPrefix'
+  '|$freeWarpCarrierProxyPrefix)(H[23] )?\\d+\$',
+).hasMatch(name);
 
-List<String> warpCarrierProxyNames(int count) => [
-  for (var index = 1; index <= count; index++) '$warpCarrierProxyPrefix$index',
-];
+List<String> warpCarrierProxyNames(
+  int count, {
+  String prefix = freeWarpCarrierProxyPrefix,
+}) => [for (var index = 1; index <= count; index++) '$prefix$index'];
 
 /// A registered WARP device, cached across merges.
 class WarpDevice {
@@ -311,8 +316,11 @@ WarpDevice? _deviceFromRegistration(
 /// Slot-named WireGuard definitions for [device], one per endpoint.
 /// The first six are the official client's own endpoints, plain;
 /// the rest carry Amnezia junk for networks that filter WireGuard.
-List<Map<String, dynamic>> warpCarrierDefinitions(WarpDevice device) {
-  final names = warpCarrierProxyNames(warpCarrierProxyCount);
+List<Map<String, dynamic>> warpCarrierDefinitions(
+  WarpDevice device, {
+  String prefix = freeWarpCarrierProxyPrefix,
+}) {
+  final names = warpCarrierProxyNames(warpCarrierProxyCount, prefix: prefix);
   return [
     for (final (index, endpoint) in warpEndpoints.indexed)
       {
@@ -371,9 +379,26 @@ List<CustomProxy> refreshedWarpCarrierProxies(
   List<Map<String, dynamic>> definitions,
 ) {
   final byName = {for (final proxy in existing) proxy.name: proxy};
+  CustomProxy? slotFor(String name) {
+    if (byName[name] case final slot?) {
+      return slot;
+    }
+    // Slots saved before the team/free rename keep their id and order
+    // under the new name instead of lingering as orphans.
+    for (final prefix in [
+      teamWarpCarrierProxyPrefix,
+      freeWarpCarrierProxyPrefix,
+    ]) {
+      if (name.startsWith(prefix)) {
+        return byName['$warpCarrierProxyPrefix${name.substring(prefix.length)}'];
+      }
+    }
+    return null;
+  }
+
   return [
     for (final definition in definitions)
-      if (byName[definition['name']] case final slot?)
+      if (slotFor(definition['name'] as String) case final slot?)
         slot.copyWith(definition: definition)
       else
         CustomProxy.fromDefinition(definition),
@@ -656,7 +681,10 @@ WarpMasqueDevice? _masqueFromRegistration(
 /// matching the official client's default and its TCP fallback.
 /// Half the slots carry a plain SNI: the stock MASQUE name is
 /// visible in the ClientHello and some networks throttle it.
-List<Map<String, dynamic>> warpMasqueDefinitions(WarpMasqueDevice device) {
+List<Map<String, dynamic>> warpMasqueDefinitions(
+  WarpMasqueDevice device, {
+  String prefix = freeWarpCarrierProxyPrefix,
+}) {
   Map<String, dynamic> node(
     String name,
     (String, int) endpoint,
@@ -684,19 +712,9 @@ List<Map<String, dynamic>> warpMasqueDefinitions(WarpMasqueDevice device) {
   };
   return [
     for (final (index, endpoint) in warpMasqueH3Endpoints.indexed)
-      node(
-        '${warpCarrierProxyPrefix}H3 ${index + 1}',
-        endpoint,
-        null,
-        index.isOdd,
-      ),
+      node('${prefix}H3 ${index + 1}', endpoint, null, index.isOdd),
     for (final (index, endpoint) in warpMasqueH2Endpoints.indexed)
-      node(
-        '${warpCarrierProxyPrefix}H2 ${index + 1}',
-        endpoint,
-        'h2',
-        index.isOdd,
-      ),
+      node('${prefix}H2 ${index + 1}', endpoint, 'h2', index.isOdd),
   ];
 }
 
@@ -1107,8 +1125,8 @@ List<Map<String, dynamic>> warpTeamMasqueDefinitions(WarpMasqueDevice device) {
   };
   return [
     for (final (index, endpoint) in warpTeamMasqueH3Endpoints.indexed)
-      node('${warpCarrierProxyPrefix}H3 ${index + 1}', endpoint, null),
+      node('${teamWarpCarrierProxyPrefix}H3 ${index + 1}', endpoint, null),
     for (final (index, endpoint) in warpTeamMasqueH2Endpoints.indexed)
-      node('${warpCarrierProxyPrefix}H2 ${index + 1}', endpoint, 'h2'),
+      node('${teamWarpCarrierProxyPrefix}H2 ${index + 1}', endpoint, 'h2'),
   ];
 }

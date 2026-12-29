@@ -124,6 +124,19 @@ const _copilotRules = [
 
 const _geminiRules = ['DOMAIN,gemini.google.com', 'DOMAIN,aistudio.google.com'];
 
+/// Play downloads stall on direct or a home exit; they take the fast
+/// auto-select group explicitly, ahead of the CN direct rules.
+const _googlePlayRules = [
+  'DOMAIN,play.googleapis.com',
+  'DOMAIN,android.clients.google.com',
+  'DOMAIN,play.google.com',
+  'DOMAIN,play-fe.googleapis.com',
+  'DOMAIN-SUFFIX,ggpht.com',
+  'DOMAIN,dl.google.com',
+  'DOMAIN-SUFFIX,googleusercontent.com',
+  'DOMAIN,services.googleapis.com',
+];
+
 // Per-service selectors default to the smart auto-select, which remembers
 // the best node per site; pinning one to a subscription overrides that
 // service alone, e.g. where a region blocks it.
@@ -278,6 +291,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
       ),
   ];
   final rules = _mergedRules(
+    autoSelect: autoSelect,
     nodeSelect: nodeSelect,
     serviceNames: serviceNames,
     homeGroup: homeGroup,
@@ -349,6 +363,7 @@ ProxyGroup _smartGroup(
 }
 
 List<Rule> _mergedRules({
+  required String autoSelect,
   required String nodeSelect,
   required Map<String, String> serviceNames,
   required String? homeGroup,
@@ -366,6 +381,7 @@ List<Rule> _mergedRules({
         '$domain,${geminiHome ? homeGroup : serviceNames['AI']}',
       for (final entry in _serviceGroups.entries)
         for (final domain in entry.value) '$domain,${serviceNames[entry.key]}',
+      for (final domain in _googlePlayRules) '$domain,$autoSelect',
       'GEOSITE,cn,DIRECT',
       'GEOIP,CN,DIRECT,no-resolve',
       'MATCH,$nodeSelect',

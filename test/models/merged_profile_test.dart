@@ -164,6 +164,12 @@ void main() {
       expect(claude, isNonNegative);
       expect(cnDirect, isNonNegative);
       expect(claude, lessThan(cnDirect));
+      final play = template.rules.indexWhere(
+        (rule) => rule.content == 'play.googleapis.com',
+      );
+      expect(play, isNonNegative);
+      expect(template.rules[play].ruleTarget, '自动选择');
+      expect(play, lessThan(cnDirect));
     });
 
     test('without plain region nodes gemini takes the home exits too', () {

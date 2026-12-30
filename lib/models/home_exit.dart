@@ -99,15 +99,15 @@ List<Map<String, dynamic>> homeExitDefinitions(String csv) {
     if (a.publicVpn != b.publicVpn) {
       return a.publicVpn ? 1 : -1;
     }
-    // A loaded volunteer handshakes slowly or not at all through a
-    // second hop, whatever its score says.
-    final bySessions = a.sessions.compareTo(b.sessions);
-    if (bySessions != 0) {
-      return bySessions;
-    }
+    // Score is VPNGate's own liveness ranking; sorting by fewest
+    // sessions first picked stale volunteers nobody could handshake.
     final byScore = b.score.compareTo(a.score);
     if (byScore != 0) {
       return byScore;
+    }
+    final bySessions = a.sessions.compareTo(b.sessions);
+    if (bySessions != 0) {
+      return bySessions;
     }
     final bySpeed = b.speed.compareTo(a.speed);
     return bySpeed != 0 ? bySpeed : a.ping.compareTo(b.ping);

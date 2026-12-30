@@ -370,7 +370,7 @@ ProxyGroup _smartGroup(
     use: memberLabels,
     url: defaultTestUrl,
     interval: 600,
-    tolerance: 200,
+    tolerance: 50,
     bandwidthUrl: 'https://cachefly.cachefly.net/10mb.test',
     bandwidthCandidates: 3,
     filter: filter,

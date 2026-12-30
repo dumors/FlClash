@@ -202,7 +202,7 @@ void main() {
       );
     });
 
-    test('less loaded volunteers rank first', () {
+    test('higher scored volunteers rank first', () {
       final csv = [
         _row(
           ip: '203.0.113.1',
@@ -218,7 +218,7 @@ void main() {
         ),
       ].join('\n');
 
-      expect(homeExitDefinitions(csv).first['server'], '192.0.2.1');
+      expect(homeExitDefinitions(csv).first['server'], '203.0.113.1');
     });
 
     test('caps the slots', () {

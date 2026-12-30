@@ -707,7 +707,7 @@ class ProfilesAction extends _$ProfilesAction {
     return definitions;
   }
 
-  /// Fresh volunteers once the list is six hours old; failures throw for
+  /// Fresh volunteers once the list is an hour old; failures throw for
   /// the caller to log, keeping the old exits.
   Future<void> refreshHomeExit({bool force = false}) async {
     final existing = [
@@ -720,7 +720,7 @@ class ProfilesAction extends _$ProfilesAction {
     final fetchedAt = await preferences.getHomeExitFetchedAt();
     if (!force &&
         fetchedAt != null &&
-        fetchedAt.add(const Duration(hours: 6)).isAfter(DateTime.now())) {
+        fetchedAt.add(const Duration(hours: 1)).isAfter(DateTime.now())) {
       return;
     }
     await _saveHomeExitProxies(await _fetchHomeExitDefinitions(null));

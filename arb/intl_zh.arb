@@ -1594,5 +1594,12 @@
   "warpTeamClear": "清除团队注册",
   "warpTeamTokenInvalid": "没认出令牌。粘贴成功页的 com.cloudflare.warp:// 完整链接，或令牌本身。",
   "warpTeamTokenExpired": "令牌过期了（约 60 秒）。刷新团队登录页，拿到新链接马上粘贴重试。",
-  "warpTeamEnrollFailed": "团队注册失败："
+  "warpTeamEnrollFailed": "团队注册失败：",
+  "regionExit": "地区出口",
+  "regionExitTip": "选完直接应用到当前合并配置，不用重新合并。域名规则自动走对应地区 WARP，失败才走家宽。",
+  "regionExitApply": "应用域名规则",
+  "regionExitBuiltin": "内置自动（不用设置）",
+  "regionExitNeedMerged": "当前不是合并配置，先选中合并订阅再改",
+  "regionExitRoutesTip": "点地区切换，域名可改，右边删除。改完点应用，当前合并配置直接更新，不用重新合并。",
+  "regionExitAddDomain": "＋ 增加域名"
 }

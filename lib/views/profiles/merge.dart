@@ -46,7 +46,7 @@ class _MergeSubscriptionsViewState
     _domainRoutesController = TextEditingController();
     preferences.getDomainRegionRoutes().then((routes) {
       if (mounted) {
-        _domainRoutesController.text = routes;
+        _domainRoutesController.text = routes ?? defaultDomainRegionRoutesText;
       }
     });
     preferences.getWarpExitRegion().then((region) {

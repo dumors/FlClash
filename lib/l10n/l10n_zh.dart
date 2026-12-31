@@ -5226,4 +5226,25 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get warpTeamEnrollFailed => '团队注册失败：';
+
+  @override
+  String get regionExit => '地区出口';
+
+  @override
+  String get regionExitTip => '选完直接应用到当前合并配置，不用重新合并。域名规则自动走对应地区 WARP，失败才走家宽。';
+
+  @override
+  String get regionExitApply => '应用域名规则';
+
+  @override
+  String get regionExitBuiltin => '内置自动（不用设置）';
+
+  @override
+  String get regionExitNeedMerged => '当前不是合并配置，先选中合并订阅再改';
+
+  @override
+  String get regionExitRoutesTip => '点地区切换，域名可改，右边删除。改完点应用，当前合并配置直接更新，不用重新合并。';
+
+  @override
+  String get regionExitAddDomain => '＋ 增加域名';
 }

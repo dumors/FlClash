@@ -182,7 +182,11 @@ class ResourcesAction extends _$ResourcesAction {
     }
     yield (
       homeExitGroupName,
-      () => ref.read(profilesActionProvider.notifier).refreshHomeExit(),
+      () async {
+        final profiles = ref.read(profilesActionProvider.notifier);
+        await profiles.migrateDomainRegionRoutes();
+        await profiles.refreshHomeExit();
+      },
     );
     yield* _dueModules();
   }

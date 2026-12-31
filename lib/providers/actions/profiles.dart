@@ -475,6 +475,31 @@ class ProfilesAction extends _$ProfilesAction {
     return true;
   }
 
+  /// Merged profiles built before domain region routing carry no such
+  /// rules; regenerate once so they work without deleting and
+  /// re-merging. No-op when the rules already match the saved list.
+  Future<void> migrateDomainRegionRoutes() async {
+    final current = ref.read(currentProfileProvider);
+    if (current == null || current.type != ProfileType.custom) {
+      return;
+    }
+    final routes = effectiveDomainRegionRoutes(
+      await preferences.getDomainRegionRoutes(),
+    );
+    if (routes.isEmpty) {
+      return;
+    }
+    final rules = await ref.read(profileRulesProvider(current.id).future);
+    final present = {
+      for (final rule in rules)
+        if (rule.ruleAction == RuleAction.DOMAIN_SUFFIX) rule.content,
+    };
+    if (routes.keys.every(present.contains)) {
+      return;
+    }
+    await applyWarpExitRegion(await preferences.getWarpExitRegion());
+  }
+
   /// Region groups the merged profile needs: the selected exit region
   /// plus every region a locked domain routes to, each dialed through
   /// a volunteer in that country when one is in the current list.
@@ -490,10 +515,9 @@ class ProfilesAction extends _$ProfilesAction {
     List<Map<String, dynamic>> carrierDefinitions,
     String? selected,
   ) async {
-    final routes = {
-      ...builtinDomainRegionRoutes,
-      ...parseDomainRegionRoutes(await preferences.getDomainRegionRoutes()),
-    };
+    final routes = effectiveDomainRegionRoutes(
+      await preferences.getDomainRegionRoutes(),
+    );
     final wanted = {...routes.values, ?selected};
     final definitionsByRegion = <String, List<Map<String, dynamic>>>{};
     final homeByProxyName = <String, String>{};

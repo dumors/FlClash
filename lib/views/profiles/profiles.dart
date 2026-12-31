@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'add.dart';
 import 'edit.dart';
 import 'preview.dart';
+import 'region_exit.dart';
 import 'resources.dart';
 
 Future<void> syncProfile(WidgetRef ref, Profile profile) async {
@@ -45,6 +46,14 @@ class ProfilesView extends ConsumerStatefulWidget {
 }
 
 class _ProfilesViewState extends ConsumerState<ProfilesView> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(profilesActionProvider.notifier).migrateDomainRegionRoutes();
+    });
+  }
+
   Future<void> _update() =>
       ref.read(profilesActionProvider.notifier).updateProfiles();
 
@@ -490,6 +499,13 @@ class ProfileItem extends ConsumerWidget {
             _handlePreview(context);
           },
         ),
+        PopupMenuItem(
+          glyph: AppGlyphs.target,
+          label: appLocalizations.regionExit,
+          onPressed: () {
+            BaseNavigator.push(context, RegionExitView(profileId: profile.id));
+          },
+        ),
       ] else
         PopupMenuItem(
           glyph: AppGlyphs.puzzle,
@@ -588,6 +604,18 @@ class ProfileItem extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: 8,
             children: [
+              if (merged.length >= 2)
+                TonalChip(
+                  label: context.appLocalizations.regionExit,
+                  color: context.colorScheme.primary.opacity15,
+                  foregroundColor: context.colorScheme.primary,
+                  onPressed: () {
+                    BaseNavigator.push(
+                      context,
+                      RegionExitView(profileId: profile.id),
+                    );
+                  },
+                ),
               if (profile.type == ProfileType.custom)
                 _GroupsCountChip(profileId: profile.id)
               else

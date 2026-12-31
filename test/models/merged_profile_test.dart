@@ -226,6 +226,13 @@ void main() {
       expect(parseDomainRegionRoutes('example.com=SG\nbad\nx.com=ZZ'), {
         'example.com': 'SG',
       });
+      // Built-ins seed the editable list; a saved list replaces them
+      // whole, so deleting mewatch.sg stays deleted.
+      expect(effectiveDomainRegionRoutes(null)['mewatch.sg'], 'SG');
+      expect(effectiveDomainRegionRoutes('example.com=JP'), {
+        'example.com': 'JP',
+      });
+      expect(effectiveDomainRegionRoutes(''), isEmpty);
     });
 
     test('without plain region nodes gemini takes the home exits too', () {

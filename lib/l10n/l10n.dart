@@ -9680,6 +9680,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Team enrollment failed:'**
   String get warpTeamEnrollFailed;
+
+  /// No description provided for @regionExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Region exit'**
+  String get regionExit;
+
+  /// No description provided for @regionExitTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to the current merged profile in place, no re-merge. Domain rules route to that region\'s WARP, home exit only as fallback.'**
+  String get regionExitTip;
+
+  /// No description provided for @regionExitApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply domain rules'**
+  String get regionExitApply;
+
+  /// No description provided for @regionExitBuiltin.
+  ///
+  /// In en, this message translates to:
+  /// **'Built-in automatic (no setup)'**
+  String get regionExitBuiltin;
+
+  /// No description provided for @regionExitNeedMerged.
+  ///
+  /// In en, this message translates to:
+  /// **'Current profile is not merged; select the merged profile first'**
+  String get regionExitNeedMerged;
+
+  /// No description provided for @regionExitRoutesTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the region to change it, edit the domain, delete on the right. Apply updates the merged profile in place.'**
+  String get regionExitRoutesTip;
+
+  /// No description provided for @regionExitAddDomain.
+  ///
+  /// In en, this message translates to:
+  /// **'+ Add domain'**
+  String get regionExitAddDomain;
 }
 
 class _AppLocalizationsDelegate

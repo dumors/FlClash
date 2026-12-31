@@ -299,9 +299,11 @@ class Preferences {
     }
   }
 
-  Future<String> getDomainRegionRoutes() async {
+  /// Null until the user saves their own list; the built-in defaults
+  /// apply only then, so deleting a default stays deleted.
+  Future<String?> getDomainRegionRoutes() async {
     final preferences = await _store.value;
-    return preferences?.getString(domainRegionRoutesKey) ?? '';
+    return preferences?.getString(domainRegionRoutesKey);
   }
 
   Future<void> saveDomainRegionRoutes(String routes) async {

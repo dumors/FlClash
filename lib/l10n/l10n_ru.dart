@@ -5530,4 +5530,28 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get warpTeamEnrollFailed => 'Team enrollment failed:';
+
+  @override
+  String get regionExit => 'Region exit';
+
+  @override
+  String get regionExitTip =>
+      'Applies to the current merged profile in place, no re-merge. Domain rules route to that region\'s WARP, home exit only as fallback.';
+
+  @override
+  String get regionExitApply => 'Apply domain rules';
+
+  @override
+  String get regionExitBuiltin => 'Built-in automatic (no setup)';
+
+  @override
+  String get regionExitNeedMerged =>
+      'Current profile is not merged; select the merged profile first';
+
+  @override
+  String get regionExitRoutesTip =>
+      'Tap the region to change it, edit the domain, delete on the right. Apply updates the merged profile in place.';
+
+  @override
+  String get regionExitAddDomain => '+ Add domain';
 }

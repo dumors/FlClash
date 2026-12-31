@@ -1182,6 +1182,19 @@ const builtinDomainRegionRoutes = <String, String>{
   'paramountplus.com': 'US',
 };
 
+/// The editable default list shown before the user saves their own.
+String get defaultDomainRegionRoutesText => [
+  for (final entry in builtinDomainRegionRoutes.entries)
+    '${entry.key}=${entry.value}',
+].join('\n');
+
+/// Stored list wins whole: built-ins are defaults to edit, not rules
+/// forced back in after the user deletes them.
+Map<String, String> effectiveDomainRegionRoutes(String? stored) =>
+    stored == null
+    ? builtinDomainRegionRoutes
+    : parseDomainRegionRoutes(stored);
+
 /// User lines of `domain=SG`; unknown regions and malformed lines drop.
 Map<String, String> parseDomainRegionRoutes(String text) {
   final routes = <String, String>{};

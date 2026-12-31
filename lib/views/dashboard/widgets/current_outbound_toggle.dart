@@ -136,10 +136,11 @@ class _OutboundStartToggleState extends State<OutboundStartToggle>
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
     final size = widget.size;
-    final fill = colorScheme.primary;
-    final ink = colorScheme.onPrimary;
+    // Off reads red, on reads green, whatever the theme accent is.
+    const offColor = Color(0xFFD64545);
+    const onColor = Color(0xFF2EAB66);
+    const ink = Color(0xFFFFFFFF);
     final glyph = SizedBox.square(
       dimension: size,
       child: Center(
@@ -168,15 +169,22 @@ class _OutboundStartToggleState extends State<OutboundStartToggle>
       suspended: widget.suspended,
       builder: (overlay, ring) => AnimatedBuilder(
         animation: _progress,
-        builder: (_, child) => CustomPaint(
-          painter: _MorphPainter(
-            progress: _progress.value,
-            color: Color.alphaBlend(ink.withValues(alpha: overlay), fill),
-            shadow: colorScheme.primary.withValues(alpha: 0.3),
-            ring: ring,
-          ),
-          child: child,
-        ),
+        builder: (_, child) {
+          final fill = Color.lerp(
+            offColor,
+            onColor,
+            clampDouble(_progress.value, 0, 1),
+          )!;
+          return CustomPaint(
+            painter: _MorphPainter(
+              progress: _progress.value,
+              color: Color.alphaBlend(ink.withValues(alpha: overlay), fill),
+              shadow: fill.withValues(alpha: 0.3),
+              ring: ring,
+            ),
+            child: child,
+          );
+        },
         child: glyph,
       ),
     );

@@ -175,7 +175,10 @@ void main() {
       hasLength(warpCarrierProxyCount + 28),
     );
     final dialers = await testDatabase.proxyDialersDao.query(id!).get();
-    expect(dialers.map((dialer) => dialer.target).toSet(), {'WARP 前置'});
+    expect(
+      dialers.map((dialer) => dialer.target).toSet(),
+      containsAll(['WARP 前置', '家宽 1', '家宽 2']),
+    );
     final groups = await testDatabase.proxyGroupsDao.query(id).get();
     final carrier = groups.firstWhere((group) => group.name == 'WARP 前置');
     expect(carrier.proxies!.first, currentAppLocalizations.autoSelect);
@@ -328,8 +331,18 @@ proxies:
       warpHttp: warpHttp,
     );
     expect(backToAuto, isTrue);
+    final afterRules = await testDatabase.rulesDao.queryProfileRules(id).get();
+    expect(
+      afterRules.where(
+        (rule) =>
+            rule.content == 'gemini.google.com' &&
+            rule.ruleTarget == 'WARP·日本',
+      ),
+      isEmpty,
+    );
+    // Built-in locked domains keep their region group on auto.
     final after = await testDatabase.proxyGroupsDao.query(id).get();
-    expect(after.map((group) => group.name), isNot(contains('WARP·日本')));
+    expect(after.map((group) => group.name), contains('家宽·日本'));
   });
 
   test('a failed home-exit fetch creates nothing', () async {

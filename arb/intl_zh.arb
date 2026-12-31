@@ -729,6 +729,8 @@
   "warpExitRegion": "WARP 出口地区",
   "warpExitRegionAuto": "自动",
   "warpExitRegionApplied": "已应用到当前合并配置",
+  "domainRegionRoutes": "域名地区规则",
+  "domainRegionRoutesHint": "example.com=SG，每行一条",
   "homeExit": "Copilot 家宽出口",
   "homeExitTip": "Copilot 流量借志愿者的家庭宽带出口（VPNGate），经自动选择前置；其它 AI 走地区优选节点。",
   "homeExitFetchFailed": "家宽出口清单获取失败。检查网络后重试，或关闭家宽出口。",

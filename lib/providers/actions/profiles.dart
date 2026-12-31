@@ -280,15 +280,10 @@ class ProfilesAction extends _$ProfilesAction {
         ? await _warpCarrierDefinitions(warpHttp, onCarrierDegraded)
         : const <Map<String, dynamic>>[];
     final region = warpExitRegion ?? await preferences.getWarpExitRegion();
-    final regionHome = region == null
-        ? null
-        : slots
-              .where((slot) => slot.country == region)
-              .map((slot) => slot.definition['name'] as String)
-              .firstOrNull;
-    final regionDefinitions = region == null || regionHome == null
-        ? const <Map<String, dynamic>>[]
-        : warpRegionDefinitions(carrierDefinitions, region);
+    final plan = await _regionPlan(slots, carrierDefinitions, region);
+    final regionDefinitions = [
+      for (final definitions in plan.definitionsByRegion.values) ...definitions,
+    ];
     final scan = await _scanSubscriptions(subscriptions);
     final template = buildMergedProfileTemplate(
       subscriptions: subscriptions,
@@ -301,11 +296,17 @@ class ProfilesAction extends _$ProfilesAction {
         for (final definition in carrierDefinitions)
           definition['name'] as String,
       ],
-      warpRegionNames: [
-        for (final definition in regionDefinitions)
-          definition['name'] as String,
-      ],
-      warpExitRegion: regionDefinitions.isEmpty ? null : region,
+      warpRegionNamesByRegion: {
+        for (final entry in plan.definitionsByRegion.entries)
+          entry.key: [
+            for (final definition in entry.value) definition['name'] as String,
+          ],
+      },
+      warpExitRegion: plan.definitionsByRegion.containsKey(region)
+          ? region
+          : null,
+      domainRegionRoutes: plan.routes,
+      homeNamesByRegion: plan.homeNamesByRegion,
       aiRegionNodeCount: scan.aiRegionNodes,
       plainNodeCount: scan.plainNodes,
     );
@@ -352,7 +353,8 @@ class ProfilesAction extends _$ProfilesAction {
                 template.autoSelectGroupName,
           // Region carriers dial through a volunteer in the target
           // country, so the WARP session lands its exit there.
-          for (final proxy in regionProxies) proxy.id: regionHome!,
+          for (final proxy in regionProxies)
+            proxy.id: plan.homeByProxyName[proxy.name]!,
         }),
     ]);
     ref.read(currentProfileIdProvider.notifier).value = profile.id;
@@ -387,15 +389,10 @@ class ProfilesAction extends _$ProfilesAction {
     final slots = await _fetchHomeExitSlots(homeExitFetch);
     final definitions = [for (final slot in slots) slot.definition];
     final carrierDefinitions = await _warpCarrierDefinitions(warpHttp, null);
-    final regionHome = region == null
-        ? null
-        : slots
-              .where((slot) => slot.country == region)
-              .map((slot) => slot.definition['name'] as String)
-              .firstOrNull;
-    final regionDefinitions = region == null || regionHome == null
-        ? const <Map<String, dynamic>>[]
-        : warpRegionDefinitions(carrierDefinitions, region);
+    final plan = await _regionPlan(slots, carrierDefinitions, region);
+    final regionDefinitions = [
+      for (final definitions in plan.definitionsByRegion.values) ...definitions,
+    ];
     final scan = await _scanSubscriptions(subscriptions);
     final appLocalizations = currentAppLocalizations;
     final template = buildMergedProfileTemplate(
@@ -409,11 +406,17 @@ class ProfilesAction extends _$ProfilesAction {
         for (final definition in carrierDefinitions)
           definition['name'] as String,
       ],
-      warpRegionNames: [
-        for (final definition in regionDefinitions)
-          definition['name'] as String,
-      ],
-      warpExitRegion: regionDefinitions.isEmpty ? null : region,
+      warpRegionNamesByRegion: {
+        for (final entry in plan.definitionsByRegion.entries)
+          entry.key: [
+            for (final definition in entry.value) definition['name'] as String,
+          ],
+      },
+      warpExitRegion: plan.definitionsByRegion.containsKey(region)
+          ? region
+          : null,
+      domainRegionRoutes: plan.routes,
+      homeNamesByRegion: plan.homeNamesByRegion,
       aiRegionNodeCount: scan.aiRegionNodes,
       plainNodeCount: scan.plainNodes,
     );
@@ -462,11 +465,70 @@ class ProfilesAction extends _$ProfilesAction {
               template.carrierGroupName ??
               template.frontGroupName ??
               template.autoSelectGroupName,
-        for (final proxy in regionProxies) proxy.id: regionHome!,
+        for (final proxy in regionProxies)
+          proxy.id: plan.homeByProxyName[proxy.name]!,
       }),
     ]);
+    // Domain region rules only run in rule mode; global bypasses them.
+    if (ref.read(patchClashConfigProvider).mode == Mode.global) {
+      ref.read(setupActionProvider.notifier).changeMode(Mode.rule);
+    }
     ref.read(setupActionProvider.notifier).applyProfileDebounce(silence: true);
     return true;
+  }
+
+  /// Region groups the merged profile needs: the selected exit region
+  /// plus every region a locked domain routes to, each dialed through
+  /// a volunteer in that country when one is in the current list.
+  Future<
+    ({
+      Map<String, String> routes,
+      Map<String, List<Map<String, dynamic>>> definitionsByRegion,
+      Map<String, String> homeByProxyName,
+      Map<String, List<String>> homeNamesByRegion,
+    })
+  >
+  _regionPlan(
+    List<HomeExitSlot> slots,
+    List<Map<String, dynamic>> carrierDefinitions,
+    String? selected,
+  ) async {
+    final routes = {
+      ...builtinDomainRegionRoutes,
+      ...parseDomainRegionRoutes(await preferences.getDomainRegionRoutes()),
+    };
+    final wanted = {...routes.values, ?selected};
+    final definitionsByRegion = <String, List<Map<String, dynamic>>>{};
+    final homeByProxyName = <String, String>{};
+    for (final region in wanted) {
+      final home = slots
+          .where((slot) => slot.country == region)
+          .map((slot) => slot.definition['name'] as String)
+          .firstOrNull;
+      if (home == null) {
+        continue;
+      }
+      final definitions = warpRegionDefinitions(carrierDefinitions, region);
+      if (definitions.isEmpty) {
+        continue;
+      }
+      definitionsByRegion[region] = definitions;
+      for (final definition in definitions) {
+        homeByProxyName[definition['name'] as String] = home;
+      }
+    }
+    return (
+      routes: routes,
+      definitionsByRegion: definitionsByRegion,
+      homeByProxyName: homeByProxyName,
+      homeNamesByRegion: {
+        for (final region in wanted)
+          region: [
+            for (final slot in slots)
+              if (slot.country == region) slot.definition['name'] as String,
+          ],
+      },
+    );
   }
 
   Future<MergedProxyScan> _scanSubscriptions(

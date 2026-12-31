@@ -2424,6 +2424,12 @@ class AppLocalizationsRu extends AppLocalizations {
       'Применено к текущему объединённому профилю';
 
   @override
+  String get domainRegionRoutes => 'Правила региона по домену';
+
+  @override
+  String get domainRegionRoutesHint => 'example.com=SG';
+
+  @override
   String get homeExit => 'Домашний выход для Copilot';
 
   @override

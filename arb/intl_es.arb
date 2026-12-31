@@ -729,6 +729,8 @@
   "warpExitRegion": "Región de salida WARP",
   "warpExitRegionAuto": "Auto",
   "warpExitRegionApplied": "Aplicado al perfil combinado actual",
+  "domainRegionRoutes": "Reglas de región por dominio",
+  "domainRegionRoutesHint": "example.com=SG",
   "homeExit": "Salida doméstica para Copilot",
   "homeExitTip": "El tráfico de Copilot sale por la banda ancha doméstica de un voluntario (VPNGate), a través de la selección automática. Otros servicios de IA usan nodos de regiones compatibles.",
   "homeExitFetchFailed": "No se pudo obtener la lista de salidas domésticas. Comprueba la conexión e inténtalo de nuevo, o desactiva la salida doméstica.",

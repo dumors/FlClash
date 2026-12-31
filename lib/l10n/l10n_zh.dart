@@ -2308,6 +2308,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get warpExitRegionApplied => '已应用到当前合并配置';
 
   @override
+  String get domainRegionRoutes => '域名地区规则';
+
+  @override
+  String get domainRegionRoutesHint => 'example.com=SG，每行一条';
+
+  @override
   String get homeExit => 'Copilot 家宽出口';
 
   @override

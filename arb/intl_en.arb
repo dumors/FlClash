@@ -803,6 +803,8 @@
   "warpExitRegion": "WARP exit region",
   "warpExitRegionAuto": "Auto",
   "warpExitRegionApplied": "Applied to the current merged profile",
+  "domainRegionRoutes": "Domain region rules",
+  "domainRegionRoutesHint": "example.com=SG, one per line",
   "homeExit": "Home exit for Copilot",
   "homeExitTip": "Copilot traffic leaves through a volunteer's home broadband (VPNGate), dialed through auto-select. Other AI services use region-preferred nodes.",
   "homeExitFetchFailed": "Could not fetch the home-exit list. Check the connection and try again, or turn the home exit off.",

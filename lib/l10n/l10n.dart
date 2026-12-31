@@ -4485,6 +4485,18 @@ abstract class AppLocalizations {
   /// **'Applied to the current merged profile'**
   String get warpExitRegionApplied;
 
+  /// No description provided for @domainRegionRoutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Domain region rules'**
+  String get domainRegionRoutes;
+
+  /// No description provided for @domainRegionRoutesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'example.com=SG, one per line'**
+  String get domainRegionRoutesHint;
+
   /// No description provided for @homeExit.
   ///
   /// In en, this message translates to:

@@ -184,11 +184,7 @@ void main() {
         warpExitRegion: 'JP',
       )!;
       final groups = {for (final group in template.groups) group.name: group};
-      expect(groups['WARP·日本']!.proxies, [
-        'WARP·日本 1',
-        'WARP·日本 2',
-        '家宽出口',
-      ]);
+      expect(groups['WARP·日本']!.proxies, ['WARP·日本 1', 'WARP·日本 2', '家宽出口']);
       expect(groups['WARP·日本']!.interval, 1800);
       expect(groups['WARP·日本']!.tolerance, 300);
       expect(groups['YouTube']!.proxies, contains('WARP·日本'));
@@ -202,6 +198,38 @@ void main() {
       expect(gemini.ruleTarget, 'WARP·日本');
       expect(copilot.ruleTarget, '家宽出口');
       expect(template.warpRegionGroupName, 'WARP·日本');
+    });
+
+    test('locked domains route to their region group on auto', () {
+      final template = buildMergedProfileTemplate(
+        subscriptions: [_subscription('CFNext'), _subscription('edgetunnel')],
+        autoSelectName: '自动选择',
+        nodeSelectName: '节点选择',
+        homeProxyNames: ['家宽 1'],
+        warpCarrierNames: ['团队 WARP H3 1'],
+        warpRegionNamesByRegion: {
+          'SG': ['WARP·新加坡 1'],
+        },
+        domainRegionRoutes: builtinDomainRegionRoutes,
+        homeNamesByRegion: {
+          'SG': ['家宽 1'],
+        },
+      )!;
+      final groups = {for (final group in template.groups) group.name: group};
+      expect(groups.keys, contains('WARP·新加坡'));
+      final mewatch = template.rules.indexWhere(
+        (rule) => rule.content == 'mewatch.sg',
+      );
+      expect(mewatch, isNonNegative);
+      expect(template.rules[mewatch].ruleTarget, '家宽·新加坡');
+      expect(groups['家宽·新加坡']!.proxies, ['家宽 1', 'WARP·新加坡']);
+      final cnDirect = template.rules.indexWhere(
+        (rule) => rule.content == 'CN' && rule.ruleTarget == 'DIRECT',
+      );
+      expect(mewatch, lessThan(cnDirect));
+      expect(parseDomainRegionRoutes('example.com=SG\nbad\nx.com=ZZ'), {
+        'example.com': 'SG',
+      });
     });
 
     test('without plain region nodes gemini takes the home exits too', () {

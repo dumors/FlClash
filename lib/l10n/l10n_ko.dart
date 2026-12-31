@@ -2373,6 +2373,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get warpExitRegionApplied => '현재 병합 프로필에 적용됨';
 
   @override
+  String get domainRegionRoutes => '도메인 지역 규칙';
+
+  @override
+  String get domainRegionRoutesHint => 'example.com=SG';
+
+  @override
   String get homeExit => 'Copilot 가정용 출구';
 
   @override

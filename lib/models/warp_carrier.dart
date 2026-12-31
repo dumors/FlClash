@@ -1168,3 +1168,33 @@ List<Map<String, dynamic>> warpRegionDefinitions(
       {...definition, 'name': '${warpRegionGroupName(country)} ${index + 1}'},
   ];
 }
+
+/// Services locked to one country: the domain routes to that region's
+/// WARP group automatically, whatever the selector says.
+const builtinDomainRegionRoutes = <String, String>{
+  'mewatch.sg': 'SG',
+  'abema.tv': 'JP',
+  'tver.jp': 'JP',
+  'wavve.com': 'KR',
+  'tving.com': 'KR',
+  'hulu.com': 'US',
+  'peacocktv.com': 'US',
+  'paramountplus.com': 'US',
+};
+
+/// User lines of `domain=SG`; unknown regions and malformed lines drop.
+Map<String, String> parseDomainRegionRoutes(String text) {
+  final routes = <String, String>{};
+  for (final line in text.split(RegExp(r'[\n,;]'))) {
+    final parts = line.trim().split('=');
+    if (parts.length != 2) {
+      continue;
+    }
+    final domain = parts[0].trim().toLowerCase();
+    final region = parts[1].trim().toUpperCase();
+    if (domain.contains('.') && warpExitRegions.containsKey(region)) {
+      routes[domain] = region;
+    }
+  }
+  return routes;
+}

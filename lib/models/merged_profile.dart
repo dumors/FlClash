@@ -188,6 +188,9 @@ MergedProfileTemplate? buildMergedProfileTemplate({
   List<String> warpCarrierNames = const [],
   List<String> warpRegionNames = const [],
   String? warpExitRegion,
+  Map<String, List<String>> warpRegionNamesByRegion = const {},
+  Map<String, String> domainRegionRoutes = const {},
+  Map<String, List<String>> homeNamesByRegion = const {},
   int aiRegionNodeCount = 0,
   int plainNodeCount = 0,
 }) {
@@ -226,9 +229,28 @@ MergedProfileTemplate? buildMergedProfileTemplate({
   final carrierGroup = homeProxyNames.isNotEmpty && warpCarrierNames.isNotEmpty
       ? freeName(warpCarrierGroupName)
       : null;
-  final regionGroup = warpExitRegion != null && warpRegionNames.isNotEmpty
-      ? freeName(warpRegionGroupName(warpExitRegion))
-      : null;
+  final regionNamesByRegion = <String, List<String>>{
+    ...warpRegionNamesByRegion,
+    if (warpExitRegion != null && warpRegionNames.isNotEmpty)
+      warpExitRegion: warpRegionNames,
+  };
+  final regionGroups = <String, String>{
+    for (final entry in regionNamesByRegion.entries)
+      if (entry.value.isNotEmpty)
+        entry.key: freeName(warpRegionGroupName(entry.key)),
+  };
+  final regionGroup = warpExitRegion == null
+      ? null
+      : regionGroups[warpExitRegion];
+  // Streaming region locks refuse datacenter exits even in the right
+  // country, so a locked domain prefers a residential volunteer there
+  // and only falls back to the region WARP group.
+  final homeRegionGroups = <String, String>{
+    for (final entry in homeNamesByRegion.entries)
+      if (entry.value.isNotEmpty &&
+          domainRegionRoutes.values.contains(entry.key))
+        entry.key: freeName('家宽·${warpExitRegions[entry.key] ?? entry.key}'),
+  };
   final groups = <ProxyGroup>[
     ProxyGroup(
       id: snowflake.id,
@@ -279,14 +301,26 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         lazy: false,
         timeout: 30000,
       ),
-    if (regionGroup != null)
+    for (final entry in homeRegionGroups.entries)
       ProxyGroup(
         id: snowflake.id,
-        name: regionGroup,
+        name: entry.value,
+        type: GroupType.URLTest,
+        proxies: [...homeNamesByRegion[entry.key]!, ?regionGroups[entry.key]],
+        url: defaultTestUrl,
+        interval: 300,
+        tolerance: 200,
+        lazy: false,
+        timeout: 30000,
+      ),
+    for (final entry in regionGroups.entries)
+      ProxyGroup(
+        id: snowflake.id,
+        name: entry.value,
         type: GroupType.URLTest,
         // Home exit stays in the race as fallback when the region
         // session cannot land; never worse than before.
-        proxies: [...warpRegionNames, ?homeGroup],
+        proxies: [...regionNamesByRegion[entry.key]!, ?homeGroup],
         url: defaultTestUrl,
         interval: 1800,
         tolerance: 300,
@@ -301,7 +335,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         proxies: name == 'AI'
             ? [
                 ?aiRegionGroup,
-                ?regionGroup,
+                ...regionGroups.values,
                 ?homeGroup,
                 ?carrierGroup,
                 autoSelect,
@@ -310,7 +344,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
               ]
             : [
                 autoSelect,
-                ?regionGroup,
+                ...regionGroups.values,
                 ?carrierGroup,
                 ?homeGroup,
                 nodeSelect,
@@ -335,6 +369,8 @@ MergedProfileTemplate? buildMergedProfileTemplate({
     homeGroup: homeGroup,
     geminiHome: homeGroup != null && aiRegionGroup == null,
     regionGroup: regionGroup,
+    domainRegionRoutes: domainRegionRoutes,
+    regionGroups: {...regionGroups, ...homeRegionGroups},
   );
   return (
     groups: groups,
@@ -412,6 +448,8 @@ List<Rule> _mergedRules({
   required String? homeGroup,
   required bool geminiHome,
   String? regionGroup,
+  Map<String, String> domainRegionRoutes = const {},
+  Map<String, String> regionGroups = const {},
 }) {
   return [
     for (final raw in [
@@ -421,6 +459,11 @@ List<Rule> _mergedRules({
       // geolocated to CN would otherwise send AI traffic direct.
       for (final domain in _copilotRules)
         '$domain,${homeGroup ?? serviceNames['AI']}',
+      // Region-locked domains take their country's exit ahead of
+      // every generic rule, whatever the selector is set to.
+      for (final entry in domainRegionRoutes.entries)
+        if (regionGroups[entry.value] != null)
+          'DOMAIN-SUFFIX,${entry.key},${regionGroups[entry.value]}',
       for (final domain in _geminiRules)
         '$domain,${regionGroup ?? (geminiHome ? homeGroup : serviceNames['AI'])}',
       for (final entry in _serviceGroups.entries)

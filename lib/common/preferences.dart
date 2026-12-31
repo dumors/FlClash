@@ -299,6 +299,16 @@ class Preferences {
     }
   }
 
+  Future<String> getDomainRegionRoutes() async {
+    final preferences = await _store.value;
+    return preferences?.getString(domainRegionRoutesKey) ?? '';
+  }
+
+  Future<void> saveDomainRegionRoutes(String routes) async {
+    final preferences = await _store.value;
+    await preferences?.setString(domainRegionRoutesKey, routes);
+  }
+
   Future<void> clearWarpTeam() async {
     final preferences = await _store.value;
     await preferences?.remove(warpTeamDeviceKey);

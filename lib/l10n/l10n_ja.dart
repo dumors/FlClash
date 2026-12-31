@@ -2317,6 +2317,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get warpExitRegionApplied => '現在の統合プロファイルに適用しました';
 
   @override
+  String get domainRegionRoutes => 'ドメイン地域ルール';
+
+  @override
+  String get domainRegionRoutesHint => 'example.com=SG';
+
+  @override
   String get homeExit => 'Copilot 用ホーム出口';
 
   @override

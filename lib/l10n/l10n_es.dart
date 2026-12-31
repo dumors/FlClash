@@ -2447,6 +2447,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get warpExitRegionApplied => 'Aplicado al perfil combinado actual';
 
   @override
+  String get domainRegionRoutes => 'Reglas de región por dominio';
+
+  @override
+  String get domainRegionRoutesHint => 'example.com=SG';
+
+  @override
   String get homeExit => 'Salida doméstica para Copilot';
 
   @override

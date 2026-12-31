@@ -2422,6 +2422,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get warpExitRegionApplied => 'Applied to the current merged profile';
 
   @override
+  String get domainRegionRoutes => 'Domain region rules';
+
+  @override
+  String get domainRegionRoutesHint => 'example.com=SG, one per line';
+
+  @override
   String get homeExit => 'Home exit for Copilot';
 
   @override

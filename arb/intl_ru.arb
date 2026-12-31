@@ -729,6 +729,8 @@
   "warpExitRegion": "Регион выхода WARP",
   "warpExitRegionAuto": "Авто",
   "warpExitRegionApplied": "Применено к текущему объединённому профилю",
+  "domainRegionRoutes": "Правила региона по домену",
+  "domainRegionRoutesHint": "example.com=SG",
   "homeExit": "Домашний выход для Copilot",
   "homeExitTip": "Трафик Copilot выходит через домашний интернет волонтёра (VPNGate) с дозвоном через автовыбор. Другие ИИ-сервисы используют узлы поддерживаемых регионов.",
   "homeExitFetchFailed": "Не удалось получить список домашних выходов. Проверьте соединение и повторите или отключите домашний выход.",

@@ -33,6 +33,7 @@ class _MergeSubscriptionsViewState
   late final TextEditingController _labelController;
   late final TextEditingController _teamController;
   late final TextEditingController _tokenController;
+  late final TextEditingController _domainRoutesController;
 
   @override
   void initState() {
@@ -42,6 +43,12 @@ class _MergeSubscriptionsViewState
     );
     _teamController = TextEditingController(text: 'dumors');
     _tokenController = TextEditingController();
+    _domainRoutesController = TextEditingController();
+    preferences.getDomainRegionRoutes().then((routes) {
+      if (mounted) {
+        _domainRoutesController.text = routes;
+      }
+    });
     preferences.getWarpExitRegion().then((region) {
       if (mounted) {
         setState(() {
@@ -64,6 +71,7 @@ class _MergeSubscriptionsViewState
     _labelController.dispose();
     _teamController.dispose();
     _tokenController.dispose();
+    _domainRoutesController.dispose();
     super.dispose();
   }
 
@@ -286,6 +294,20 @@ class _MergeSubscriptionsViewState
                           }
                         }
                       },
+              ),
+              FormRow(
+                title: appLocalizations.domainRegionRoutes,
+                trailing: FormRowTextField(
+                  controller: _domainRoutesController,
+                  hintText: appLocalizations.domainRegionRoutesHint,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (value) async {
+                    await preferences.saveDomainRegionRoutes(value);
+                    await ref
+                        .read(profilesActionProvider.notifier)
+                        .applyWarpExitRegion(_warpExitRegion);
+                  },
+                ),
               ),
               FormRow(
                 title: appLocalizations.homeExitRefresh,

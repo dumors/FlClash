@@ -190,7 +190,6 @@ MergedProfileTemplate? buildMergedProfileTemplate({
   String? warpExitRegion,
   Map<String, List<String>> warpRegionNamesByRegion = const {},
   Map<String, String> domainRegionRoutes = const {},
-  Map<String, List<String>> homeNamesByRegion = const {},
   int aiRegionNodeCount = 0,
   int plainNodeCount = 0,
 }) {
@@ -242,15 +241,6 @@ MergedProfileTemplate? buildMergedProfileTemplate({
   final regionGroup = warpExitRegion == null
       ? null
       : regionGroups[warpExitRegion];
-  // Streaming region locks refuse datacenter exits even in the right
-  // country, so a locked domain prefers a residential volunteer there
-  // and only falls back to the region WARP group.
-  final homeRegionGroups = <String, String>{
-    for (final entry in homeNamesByRegion.entries)
-      if (entry.value.isNotEmpty &&
-          domainRegionRoutes.values.contains(entry.key))
-        entry.key: freeName('家宽·${warpExitRegions[entry.key] ?? entry.key}'),
-  };
   final groups = <ProxyGroup>[
     ProxyGroup(
       id: snowflake.id,
@@ -301,25 +291,13 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         lazy: false,
         timeout: 30000,
       ),
-    for (final entry in homeRegionGroups.entries)
-      ProxyGroup(
-        id: snowflake.id,
-        name: entry.value,
-        type: GroupType.URLTest,
-        proxies: [...homeNamesByRegion[entry.key]!, ?regionGroups[entry.key]],
-        url: defaultTestUrl,
-        interval: 300,
-        tolerance: 200,
-        lazy: false,
-        timeout: 30000,
-      ),
     for (final entry in regionGroups.entries)
       ProxyGroup(
         id: snowflake.id,
         name: entry.value,
-        type: GroupType.URLTest,
-        // Home exit stays in the race as fallback when the region
-        // session cannot land; never worse than before.
+        // WARP in the target region first for speed; the home exit is
+        // only the fallback when every region carrier fails.
+        type: GroupType.Fallback,
         proxies: [...regionNamesByRegion[entry.key]!, ?homeGroup],
         url: defaultTestUrl,
         interval: 1800,
@@ -370,7 +348,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
     geminiHome: homeGroup != null && aiRegionGroup == null,
     regionGroup: regionGroup,
     domainRegionRoutes: domainRegionRoutes,
-    regionGroups: {...regionGroups, ...homeRegionGroups},
+    regionGroups: regionGroups,
   );
   return (
     groups: groups,

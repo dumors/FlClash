@@ -318,7 +318,7 @@ proxies:
     expect(byName.keys, contains('WARP·日本'));
     expect(byName['YouTube']!.proxies, contains('WARP·日本'));
     final rules = await testDatabase.rulesDao.queryProfileRules(id).get();
-    expect(rules.where((rule) => rule.ruleTarget == 'WARP·日本'), hasLength(2));
+    expect(rules.where((rule) => rule.ruleTarget == 'WARP·日本'), hasLength(4));
     final profile = container.read(profilesProvider).getProfile(id);
     expect(profile!.selectedMap['YouTube'], 'WARP 前置');
 
@@ -335,14 +335,13 @@ proxies:
     expect(
       afterRules.where(
         (rule) =>
-            rule.content == 'gemini.google.com' &&
-            rule.ruleTarget == 'WARP·日本',
+            rule.content == 'gemini.google.com' && rule.ruleTarget == 'WARP·日本',
       ),
       isEmpty,
     );
     // Built-in locked domains keep their region group on auto.
     final after = await testDatabase.proxyGroupsDao.query(id).get();
-    expect(after.map((group) => group.name), contains('家宽·日本'));
+    expect(after.map((group) => group.name), contains('WARP·日本'));
   });
 
   test('a failed home-exit fetch creates nothing', () async {

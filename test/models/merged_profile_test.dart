@@ -211,9 +211,6 @@ void main() {
           'SG': ['WARP·新加坡 1'],
         },
         domainRegionRoutes: builtinDomainRegionRoutes,
-        homeNamesByRegion: {
-          'SG': ['家宽 1'],
-        },
       )!;
       final groups = {for (final group in template.groups) group.name: group};
       expect(groups.keys, contains('WARP·新加坡'));
@@ -221,8 +218,7 @@ void main() {
         (rule) => rule.content == 'mewatch.sg',
       );
       expect(mewatch, isNonNegative);
-      expect(template.rules[mewatch].ruleTarget, '家宽·新加坡');
-      expect(groups['家宽·新加坡']!.proxies, ['家宽 1', 'WARP·新加坡']);
+      expect(template.rules[mewatch].ruleTarget, 'WARP·新加坡');
       final cnDirect = template.rules.indexWhere(
         (rule) => rule.content == 'CN' && rule.ruleTarget == 'DIRECT',
       );

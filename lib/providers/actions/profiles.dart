@@ -306,7 +306,6 @@ class ProfilesAction extends _$ProfilesAction {
           ? region
           : null,
       domainRegionRoutes: plan.routes,
-      homeNamesByRegion: plan.homeNamesByRegion,
       aiRegionNodeCount: scan.aiRegionNodes,
       plainNodeCount: scan.plainNodes,
     );
@@ -416,7 +415,6 @@ class ProfilesAction extends _$ProfilesAction {
           ? region
           : null,
       domainRegionRoutes: plan.routes,
-      homeNamesByRegion: plan.homeNamesByRegion,
       aiRegionNodeCount: scan.aiRegionNodes,
       plainNodeCount: scan.plainNodes,
     );
@@ -485,7 +483,6 @@ class ProfilesAction extends _$ProfilesAction {
       Map<String, String> routes,
       Map<String, List<Map<String, dynamic>>> definitionsByRegion,
       Map<String, String> homeByProxyName,
-      Map<String, List<String>> homeNamesByRegion,
     })
   >
   _regionPlan(
@@ -521,13 +518,6 @@ class ProfilesAction extends _$ProfilesAction {
       routes: routes,
       definitionsByRegion: definitionsByRegion,
       homeByProxyName: homeByProxyName,
-      homeNamesByRegion: {
-        for (final region in wanted)
-          region: [
-            for (final slot in slots)
-              if (slot.country == region) slot.definition['name'] as String,
-          ],
-      },
     );
   }
 

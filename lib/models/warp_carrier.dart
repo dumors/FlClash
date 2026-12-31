@@ -1182,6 +1182,27 @@ const builtinDomainRegionRoutes = <String, String>{
   'paramountplus.com': 'US',
 };
 
+/// Playback/API hosts a locked service actually checks the exit on:
+/// mewatch's page is mewatch.sg but geo-check and manifest run on
+/// Kaltura OTT and Akamai, so routing only the page domain leaves
+/// playback on whatever exit the generic rules pick.
+const domainRegionRelatedDomains = <String, List<String>>{
+  'mewatch.sg': ['mediacorp.sg', 'ott.kaltura.com', 'k-toggle.akamaized.net'],
+  'abema.tv': ['abema.io', 'ameba.jp'],
+  'tver.jp': ['tverapi.jp'],
+  'wavve.com': ['wavve.tv'],
+  'tving.com': ['tving.tv'],
+};
+
+/// Routes plus each domain's playback hosts, same region.
+Map<String, String> expandedDomainRegionRoutes(Map<String, String> routes) => {
+  for (final entry in routes.entries) ...{
+    entry.key: entry.value,
+    for (final related in domainRegionRelatedDomains[entry.key] ?? const [])
+      related: entry.value,
+  },
+};
+
 /// The editable default list shown before the user saves their own.
 String get defaultDomainRegionRoutesText => [
   for (final entry in builtinDomainRegionRoutes.entries)

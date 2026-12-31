@@ -4,6 +4,10 @@ part of '../action.dart';
 class ProfilesAction extends _$ProfilesAction {
   CoreController get _core => ref.read(coreHandlerProvider);
 
+  /// Per-domain verified exit lines from the last region apply, for
+  /// the confirmation dialog: what was picked and where it exits.
+  List<String> lastRegionExitSummary = const [];
+
   Future<String?> _validateProfile(String path, String key) =>
       _core.validateProfile(path, key);
 
@@ -306,6 +310,7 @@ class ProfilesAction extends _$ProfilesAction {
           ? region
           : null,
       domainRegionRoutes: plan.routes,
+      homeNamesByRegion: plan.homeNamesByRegion,
       aiRegionNodeCount: scan.aiRegionNodes,
       plainNodeCount: scan.plainNodes,
     );
@@ -353,7 +358,8 @@ class ProfilesAction extends _$ProfilesAction {
           // Region carriers dial through a volunteer in the target
           // country, so the WARP session lands its exit there.
           for (final proxy in regionProxies)
-            proxy.id: plan.homeByProxyName[proxy.name]!,
+            if (plan.homeByProxyName[proxy.name] != null)
+              proxy.id: plan.homeByProxyName[proxy.name]!,
         }),
     ]);
     ref.read(currentProfileIdProvider.notifier).value = profile.id;
@@ -415,6 +421,7 @@ class ProfilesAction extends _$ProfilesAction {
           ? region
           : null,
       domainRegionRoutes: plan.routes,
+      homeNamesByRegion: plan.homeNamesByRegion,
       aiRegionNodeCount: scan.aiRegionNodes,
       plainNodeCount: scan.plainNodes,
     );
@@ -464,14 +471,24 @@ class ProfilesAction extends _$ProfilesAction {
               template.frontGroupName ??
               template.autoSelectGroupName,
         for (final proxy in regionProxies)
-          proxy.id: plan.homeByProxyName[proxy.name]!,
+          if (plan.homeByProxyName[proxy.name] != null)
+            proxy.id: plan.homeByProxyName[proxy.name]!,
       }),
     ]);
     // Domain region rules only run in rule mode; global bypasses them.
     if (ref.read(patchClashConfigProvider).mode == Mode.global) {
       ref.read(setupActionProvider.notifier).changeMode(Mode.rule);
     }
-    ref.read(setupActionProvider.notifier).applyProfileDebounce(silence: true);
+    // Reload the core now, not debounced, so exit verification below
+    // probes the groups just written.
+    final reloaded = await ref
+        .read(setupActionProvider.notifier)
+        .applyProfile(silence: true, force: true)
+        .timeout(const Duration(seconds: 30), onTimeout: () => false)
+        .catchError((_) => false);
+    lastRegionExitSummary = reloaded
+        ? await _verifyRegionExits(plan, template.regionGroupNames)
+        : const [];
     return true;
   }
 
@@ -494,7 +511,7 @@ class ProfilesAction extends _$ProfilesAction {
       for (final rule in rules)
         if (rule.ruleAction == RuleAction.DOMAIN_SUFFIX) rule.content,
     };
-    if (routes.keys.every(present.contains)) {
+    if (expandedDomainRegionRoutes(routes).keys.every(present.contains)) {
       return;
     }
     await applyWarpExitRegion(await preferences.getWarpExitRegion());
@@ -508,6 +525,7 @@ class ProfilesAction extends _$ProfilesAction {
       Map<String, String> routes,
       Map<String, List<Map<String, dynamic>>> definitionsByRegion,
       Map<String, String> homeByProxyName,
+      Map<String, List<String>> homeNamesByRegion,
     })
   >
   _regionPlan(
@@ -521,28 +539,112 @@ class ProfilesAction extends _$ProfilesAction {
     final wanted = {...routes.values, ?selected};
     final definitionsByRegion = <String, List<Map<String, dynamic>>>{};
     final homeByProxyName = <String, String>{};
+    final homeNamesByRegion = <String, List<String>>{};
     for (final region in wanted) {
-      final home = slots
-          .where((slot) => slot.country == region)
-          .map((slot) => slot.definition['name'] as String)
-          .firstOrNull;
-      if (home == null) {
-        continue;
-      }
+      final homes = [
+        for (final slot in slots)
+          if (slot.country == region) slot.definition['name'] as String,
+      ];
+      homeNamesByRegion[region] = homes;
       final definitions = warpRegionDefinitions(carrierDefinitions, region);
-      if (definitions.isEmpty) {
+      if (definitions.isEmpty && homes.isEmpty) {
         continue;
       }
+      // No volunteer in that country (Singapore is scarce): the WARP
+      // clones dial direct and exit verification decides whether
+      // any of them actually lands in region.
       definitionsByRegion[region] = definitions;
-      for (final definition in definitions) {
-        homeByProxyName[definition['name'] as String] = home;
+      if (homes.isNotEmpty) {
+        for (final definition in definitions) {
+          homeByProxyName[definition['name'] as String] = homes.first;
+        }
       }
     }
     return (
       routes: routes,
       definitionsByRegion: definitionsByRegion,
       homeByProxyName: homeByProxyName,
+      homeNamesByRegion: homeNamesByRegion,
     );
+  }
+
+  /// Probes each region group's members for their real exit country
+  /// and selects a verified one: region WARP first, same-country
+  /// home when no WARP exit verifies (a carrier can be alive yet
+  /// land in another country, which is how mewatch stayed locked).
+  Future<List<String>> _verifyRegionExits(
+    ({
+      Map<String, String> routes,
+      Map<String, List<Map<String, dynamic>>> definitionsByRegion,
+      Map<String, String> homeByProxyName,
+      Map<String, List<String>> homeNamesByRegion,
+    })
+    plan,
+    Map<String, String> regionGroupNames,
+  ) async {
+    final summary = <String>[];
+    for (final entry in regionGroupNames.entries) {
+      final region = entry.key;
+      final group = entry.value;
+      final warpNames = [
+        for (final definition in plan.definitionsByRegion[region] ?? const [])
+          definition['name'] as String,
+      ];
+      final homeNames = (plan.homeNamesByRegion[region] ?? const [])
+          .take(3)
+          .toList();
+      Future<IpInfo?> exitOf(String name) async {
+        try {
+          final result = await lookupOutboundIp(
+            _core,
+            name,
+            timeout: const Duration(seconds: 15),
+          );
+          return parseOutboundIp(result);
+        } catch (_) {
+          return null;
+        }
+      }
+
+      String? picked;
+      IpInfo? pickedExit;
+      for (final names in [warpNames, homeNames]) {
+        final exits = await Future.wait([
+          for (final name in names) exitOf(name),
+        ]);
+        for (final (index, exit) in exits.indexed) {
+          if (exit != null && exit.countryCode.toUpperCase() == region) {
+            picked = names[index];
+            pickedExit = exit;
+            break;
+          }
+        }
+        if (picked != null) {
+          break;
+        }
+      }
+      // Nothing verified: prefer same-country home over an unverified
+      // WARP exit, per the user's fallback order.
+      picked ??= homeNames.firstOrNull ?? warpNames.firstOrNull;
+      if (picked == null) {
+        continue;
+      }
+      try {
+        await _core.api.selectProxy(group, picked);
+      } catch (_) {}
+      updateCurrentSelectedMap(group, picked);
+      final domains = [
+        for (final route in plan.routes.entries)
+          if (route.value == region) route.key,
+      ];
+      final exitText = pickedExit == null
+          ? '出口未验证'
+          : '出口 ${pickedExit.countryCode} ${pickedExit.ip}';
+      summary.add(
+        '${domains.isEmpty ? group : domains.join(', ')} → $picked（$exitText）',
+      );
+    }
+    return summary;
   }
 
   Future<MergedProxyScan> _scanSubscriptions(

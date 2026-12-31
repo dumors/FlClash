@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/config.dart';
@@ -318,7 +319,19 @@ proxies:
     expect(byName.keys, contains('WARP·日本'));
     expect(byName['YouTube']!.proxies, contains('WARP·日本'));
     final rules = await testDatabase.rulesDao.queryProfileRules(id).get();
-    expect(rules.where((rule) => rule.ruleTarget == 'WARP·日本'), hasLength(4));
+    expect(rules.where((rule) => rule.ruleTarget == 'WARP·日本'), hasLength(7));
+    // mewatch playback runs on Kaltura/Akamai hosts, not mewatch.sg,
+    // and the SG group exists even with no Singapore volunteer.
+    expect(byName.keys, contains('WARP·新加坡'));
+    expect(byName['WARP·新加坡']!.type, GroupType.Selector);
+    final sgRules = rules
+        .where((rule) => rule.ruleTarget == 'WARP·新加坡')
+        .map((rule) => rule.content)
+        .toSet();
+    expect(
+      sgRules,
+      containsAll(['mewatch.sg', 'ott.kaltura.com', 'k-toggle.akamaized.net']),
+    );
     final profile = container.read(profilesProvider).getProfile(id);
     expect(profile!.selectedMap['YouTube'], 'WARP 前置');
 

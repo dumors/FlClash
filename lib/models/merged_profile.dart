@@ -22,6 +22,7 @@ typedef MergedProfileTemplate = ({
   String? frontGroupName,
   String? carrierGroupName,
   String? warpRegionGroupName,
+  Map<String, String> regionGroupNames,
 });
 
 const aiRegionGroupName = 'AI 地区优选';
@@ -190,6 +191,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
   String? warpExitRegion,
   Map<String, List<String>> warpRegionNamesByRegion = const {},
   Map<String, String> domainRegionRoutes = const {},
+  Map<String, List<String>> homeNamesByRegion = const {},
   int aiRegionNodeCount = 0,
   int plainNodeCount = 0,
 }) {
@@ -235,7 +237,11 @@ MergedProfileTemplate? buildMergedProfileTemplate({
   };
   final regionGroups = <String, String>{
     for (final entry in regionNamesByRegion.entries)
-      if (entry.value.isNotEmpty)
+      // A region with only same-country home slots (no WARP carrier
+      // registered) still gets its group; dropping it would silently
+      // drop the domain rules pointing at it.
+      if (entry.value.isNotEmpty ||
+          (homeNamesByRegion[entry.key] ?? const []).isNotEmpty)
         entry.key: freeName(warpRegionGroupName(entry.key)),
   };
   final regionGroup = warpExitRegion == null
@@ -295,15 +301,21 @@ MergedProfileTemplate? buildMergedProfileTemplate({
       ProxyGroup(
         id: snowflake.id,
         name: entry.value,
-        // WARP in the target region first for speed; the home exit is
-        // only the fallback when every region carrier fails.
-        type: GroupType.Fallback,
-        proxies: [...regionNamesByRegion[entry.key]!, ?homeGroup],
-        url: defaultTestUrl,
-        interval: 1800,
-        tolerance: 300,
-        lazy: false,
-        timeout: 30000,
+        // Selector, not fallback: a fallback health check only proves
+        // a carrier is alive, not that its exit is in this country,
+        // so a WARP node landing elsewhere would park here forever
+        // and never yield to home. The app verifies each member's
+        // exit country after applying and picks a verified one:
+        // region WARP first for speed, same-country home when no
+        // WARP exit verifies.
+        type: GroupType.Selector,
+        proxies: [
+          ...regionNamesByRegion[entry.key]!,
+          ...?homeNamesByRegion[entry.key],
+        ],
+        defaultSelected:
+            regionNamesByRegion[entry.key]!.firstOrNull ??
+            homeNamesByRegion[entry.key]!.first,
       ),
     for (final name in _serviceGroups.keys)
       ProxyGroup(
@@ -370,6 +382,10 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         entry.value: entry.key == 'AI'
             ? aiRegionGroup ?? autoSelect
             : autoSelect,
+      for (final entry in regionGroups.entries)
+        entry.value:
+            regionNamesByRegion[entry.key]!.firstOrNull ??
+            homeNamesByRegion[entry.key]!.first,
     },
     memberLabels: memberLabels,
     homeProxyNames: homeProxyNames,
@@ -379,6 +395,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
     frontGroupName: frontGroup,
     carrierGroupName: carrierGroup,
     warpRegionGroupName: regionGroup,
+    regionGroupNames: regionGroups,
   );
 }
 
@@ -439,7 +456,9 @@ List<Rule> _mergedRules({
         '$domain,${homeGroup ?? serviceNames['AI']}',
       // Region-locked domains take their country's exit ahead of
       // every generic rule, whatever the selector is set to.
-      for (final entry in domainRegionRoutes.entries)
+      for (final entry in expandedDomainRegionRoutes(
+        domainRegionRoutes,
+      ).entries)
         if (regionGroups[entry.value] != null)
           'DOMAIN-SUFFIX,${entry.key},${regionGroups[entry.value]}',
       for (final domain in _geminiRules)

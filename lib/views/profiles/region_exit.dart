@@ -85,10 +85,16 @@ class _RegionExitViewState extends ConsumerState<RegionExitView> {
           .read(profilesActionProvider.notifier)
           .applyWarpExitRegion(region);
       if (mounted) {
+        final summary = ref
+            .read(profilesActionProvider.notifier)
+            .lastRegionExitSummary;
         await dialogs.showAlert(
           message: TextSpan(
             text: applied
-                ? context.appLocalizations.warpExitRegionApplied
+                ? [
+                    context.appLocalizations.warpExitRegionApplied,
+                    ...summary,
+                  ].join('\n')
                 : context.appLocalizations.regionExitNeedMerged,
           ),
         );

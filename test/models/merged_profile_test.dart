@@ -182,11 +182,15 @@ void main() {
         warpCarrierNames: ['团队 WARP H3 1'],
         warpRegionNames: ['WARP·日本 1', 'WARP·日本 2'],
         warpExitRegion: 'JP',
+        homeNamesByRegion: {
+          'JP': ['家宽 1'],
+        },
       )!;
       final groups = {for (final group in template.groups) group.name: group};
-      expect(groups['WARP·日本']!.proxies, ['WARP·日本 1', 'WARP·日本 2', '家宽出口']);
-      expect(groups['WARP·日本']!.interval, 1800);
-      expect(groups['WARP·日本']!.tolerance, 300);
+      // Same-country home only: a generic home group could exit in
+      // any country and defeat the region lock it backs up.
+      expect(groups['WARP·日本']!.proxies, ['WARP·日本 1', 'WARP·日本 2', '家宽 1']);
+      expect(groups['WARP·日本']!.type, GroupType.Selector);
       expect(groups['YouTube']!.proxies, contains('WARP·日本'));
       expect(groups['AI']!.proxies, contains('WARP·日本'));
       final gemini = template.rules.firstWhere(

@@ -83,7 +83,15 @@ class _Volunteer {
 /// VPNGate CSV as slot-named OpenVPN definitions, best first: countries
 /// round-robin, TCP only (the front transport is a proxy dial), one /24
 /// each. Empty when nothing usable is in the list.
-List<Map<String, dynamic>> homeExitDefinitions(String csv) {
+typedef HomeExitSlot = ({Map<String, dynamic> definition, String country});
+
+List<Map<String, dynamic>> homeExitDefinitions(String csv) => [
+  for (final slot in homeExitSlots(csv)) slot.definition,
+];
+
+/// Slot definitions with each volunteer's country, for region-targeted
+/// carriers that must dial through a volunteer in one country.
+List<HomeExitSlot> homeExitSlots(String csv) {
   final volunteers = <_Volunteer>[];
   for (final line in csv.split('\n')) {
     final volunteer = _volunteerOf(line.trim());
@@ -157,7 +165,10 @@ List<Map<String, dynamic>> homeExitDefinitions(String csv) {
   final names = homeExitProxyNames(picked.length);
   return [
     for (final (index, volunteer) in picked.indexed)
-      {...volunteer.definition, 'name': names[index]},
+      (
+        definition: {...volunteer.definition, 'name': names[index]},
+        country: volunteer.country,
+      ),
   ];
 }
 

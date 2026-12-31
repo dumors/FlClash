@@ -25,6 +25,7 @@ class _MergeSubscriptionsViewState
     extends ConsumerState<MergeSubscriptionsView> {
   final _selectedIds = <int>{};
   var _homeExit = true;
+  String? _warpExitRegion;
   var _creating = false;
   var _refreshingHome = false;
   var _enrolling = false;
@@ -41,6 +42,13 @@ class _MergeSubscriptionsViewState
     );
     _teamController = TextEditingController(text: 'dumors');
     _tokenController = TextEditingController();
+    preferences.getWarpExitRegion().then((region) {
+      if (mounted) {
+        setState(() {
+          _warpExitRegion = region;
+        });
+      }
+    });
     preferences.getWarpTeamName().then((team) {
       if (mounted && team != null) {
         setState(() {
@@ -145,6 +153,7 @@ class _MergeSubscriptionsViewState
                 if (_selectedIds.contains(subscription.id)) subscription.id,
             ],
             homeExit: _homeExit,
+            warpExitRegion: _warpExitRegion,
             onCarrierDegraded: () => carrierDegraded = true,
           );
       if (id != null && mounted) {
@@ -228,6 +237,29 @@ class _MergeSubscriptionsViewState
                           });
                         },
                 ),
+              ),
+              FormRow(
+                title: appLocalizations.warpExitRegion,
+                trailing: Text(
+                  _warpExitRegion == null
+                      ? appLocalizations.warpExitRegionAuto
+                      : warpExitRegions[_warpExitRegion] ?? _warpExitRegion!,
+                ),
+                onPressed: _creating
+                    ? null
+                    : () {
+                        final options = <String?>[
+                          null,
+                          ...warpExitRegions.keys,
+                        ];
+                        final next =
+                            options[(options.indexOf(_warpExitRegion) + 1) %
+                                options.length];
+                        setState(() {
+                          _warpExitRegion = next;
+                        });
+                        preferences.saveWarpExitRegion(next);
+                      },
               ),
               FormRow(
                 title: appLocalizations.homeExitRefresh,

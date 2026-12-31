@@ -4467,6 +4467,18 @@ abstract class AppLocalizations {
   /// **'Select at least two subscriptions to merge into one profile with unified rules and auto-select.'**
   String get mergeSubscriptionsTip;
 
+  /// No description provided for @warpExitRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'WARP exit region'**
+  String get warpExitRegion;
+
+  /// No description provided for @warpExitRegionAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get warpExitRegionAuto;
+
   /// No description provided for @homeExit.
   ///
   /// In en, this message translates to:

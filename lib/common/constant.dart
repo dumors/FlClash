@@ -152,6 +152,7 @@ const warpMasqueDeviceKey = 'warp_masque_device';
 const warpTeamDeviceKey = 'warp_team_device';
 const warpTeamMasqueDeviceKey = 'warp_team_masque_device';
 const warpTeamNameKey = 'warp_team_name';
+const warpExitRegionKey = 'warp_exit_region';
 const sharedStateKey = 'sharedState';
 const hostCredentialKey = 'host_credential';
 const repository = 'concord-net/FlClash';

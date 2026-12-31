@@ -2438,6 +2438,12 @@ class AppLocalizationsFr extends AppLocalizations {
       'Sélectionnez au moins deux abonnements à fusionner en un profil avec des règles unifiées et la sélection automatique.';
 
   @override
+  String get warpExitRegion => 'Région de sortie WARP';
+
+  @override
+  String get warpExitRegionAuto => 'Auto';
+
+  @override
   String get homeExit => 'Sortie domestique pour Copilot';
 
   @override

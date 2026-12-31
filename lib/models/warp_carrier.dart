@@ -704,6 +704,7 @@ List<Map<String, dynamic>> warpMasqueDefinitions(
     if (device.ipv6.isNotEmpty)
       'ipv6': device.ipv6.contains('/') ? device.ipv6 : '${device.ipv6}/128',
     'congestion-controller': 'bbr',
+    'ip-stack': {'congestion-controller': 'bbr'},
     'handshake-timeout': 5,
     'mtu': 1280,
     'udp': true,
@@ -1117,6 +1118,7 @@ List<Map<String, dynamic>> warpTeamMasqueDefinitions(WarpMasqueDevice device) {
     if (device.ipv6.isNotEmpty)
       'ipv6': device.ipv6.contains('/') ? device.ipv6 : '${device.ipv6}/128',
     'congestion-controller': 'bbr',
+    'ip-stack': {'congestion-controller': 'bbr'},
     'handshake-timeout': 5,
     'mtu': 1280,
     'udp': true,
@@ -1128,5 +1130,41 @@ List<Map<String, dynamic>> warpTeamMasqueDefinitions(WarpMasqueDevice device) {
       node('${teamWarpCarrierProxyPrefix}H3 ${index + 1}', endpoint, null),
     for (final (index, endpoint) in warpTeamMasqueH2Endpoints.indexed)
       node('${teamWarpCarrierProxyPrefix}H2 ${index + 1}', endpoint, 'h2'),
+  ];
+}
+
+/// Exit countries the merge page can target. The label is what node
+/// names carry; a region node only exists when a volunteer in that
+/// country dials its handshake, and the service probe verifies the
+/// exit country afterwards, so the label is never a guess.
+const warpExitRegions = <String, String>{
+  'JP': '日本',
+  'US': '美国',
+  'SG': '新加坡',
+  'TW': '台湾',
+  'KR': '韩国',
+};
+
+String warpRegionGroupName(String country) =>
+    'WARP·${warpExitRegions[country] ?? country}';
+
+bool isWarpRegionProxyName(String name) =>
+    RegExp(r'^WARP·\S+ \d+$').hasMatch(name);
+
+/// MASQUE clones for one exit region, dialed through a volunteer in
+/// that country so Cloudflare assigns the exit there. H3 first: the
+/// session the core keeps reusing is the one that lands in region.
+List<Map<String, dynamic>> warpRegionDefinitions(
+  List<Map<String, dynamic>> carrierDefinitions,
+  String country,
+) {
+  final masque = [
+    for (final definition in carrierDefinitions)
+      if (definition['type'] == 'masque' && definition['network'] != 'h2')
+        definition,
+  ];
+  return [
+    for (final (index, definition) in masque.take(4).indexed)
+      {...definition, 'name': '${warpRegionGroupName(country)} ${index + 1}'},
   ];
 }

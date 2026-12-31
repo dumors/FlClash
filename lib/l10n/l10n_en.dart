@@ -2413,6 +2413,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'Select at least two subscriptions to merge into one profile with unified rules and auto-select.';
 
   @override
+  String get warpExitRegion => 'WARP exit region';
+
+  @override
+  String get warpExitRegionAuto => 'Auto';
+
+  @override
   String get homeExit => 'Home exit for Copilot';
 
   @override

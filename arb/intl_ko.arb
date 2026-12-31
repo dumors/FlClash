@@ -726,6 +726,8 @@
   "customProfile": "사용자 지정",
   "mergeSubscriptions": "구독 병합",
   "mergeSubscriptionsTip": "구독을 두 개 이상 선택하면 통합 규칙과 자동 선택을 갖춘 하나의 프로필로 병합됩니다.",
+  "warpExitRegion": "WARP 출구 지역",
+  "warpExitRegionAuto": "자동",
   "homeExit": "Copilot 가정용 출구",
   "homeExitTip": "Copilot 트래픽은 자동 선택을 거쳐 자원봉사자의 가정용 회선(VPNGate)으로 나갑니다. 다른 AI는 지원 지역 노드를 사용합니다.",
   "homeExitFetchFailed": "가정용 출구 목록을 가져오지 못했습니다. 연결을 확인하고 다시 시도하거나 가정용 출구를 끄세요.",

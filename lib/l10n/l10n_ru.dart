@@ -2414,6 +2414,12 @@ class AppLocalizationsRu extends AppLocalizations {
       'Выберите не менее двух подписок, чтобы объединить их в один профиль с едиными правилами и автовыбором.';
 
   @override
+  String get warpExitRegion => 'Регион выхода WARP';
+
+  @override
+  String get warpExitRegionAuto => 'Авто';
+
+  @override
   String get homeExit => 'Домашний выход для Copilot';
 
   @override

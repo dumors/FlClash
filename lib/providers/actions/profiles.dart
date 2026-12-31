@@ -262,6 +262,7 @@ class ProfilesAction extends _$ProfilesAction {
     required String label,
     required List<int> subscriptionIds,
     bool homeExit = false,
+    String? warpExitRegion,
     Future<String> Function(String url)? homeExitFetch,
     WarpHttp? warpHttp,
     void Function()? onCarrierDegraded,
@@ -271,12 +272,23 @@ class ProfilesAction extends _$ProfilesAction {
     final subscriptions = [
       for (final id in subscriptionIds) ?profiles.getProfile(id),
     ];
-    final definitions = homeExit
-        ? await _fetchHomeExitDefinitions(homeExitFetch)
-        : const <Map<String, dynamic>>[];
+    final slots = homeExit
+        ? await _fetchHomeExitSlots(homeExitFetch)
+        : const <HomeExitSlot>[];
+    final definitions = [for (final slot in slots) slot.definition];
     final carrierDefinitions = homeExit
         ? await _warpCarrierDefinitions(warpHttp, onCarrierDegraded)
         : const <Map<String, dynamic>>[];
+    final region = warpExitRegion ?? await preferences.getWarpExitRegion();
+    final regionHome = region == null
+        ? null
+        : slots
+              .where((slot) => slot.country == region)
+              .map((slot) => slot.definition['name'] as String)
+              .firstOrNull;
+    final regionDefinitions = region == null || regionHome == null
+        ? const <Map<String, dynamic>>[]
+        : warpRegionDefinitions(carrierDefinitions, region);
     final scan = await _scanSubscriptions(subscriptions);
     final template = buildMergedProfileTemplate(
       subscriptions: subscriptions,
@@ -289,6 +301,11 @@ class ProfilesAction extends _$ProfilesAction {
         for (final definition in carrierDefinitions)
           definition['name'] as String,
       ],
+      warpRegionNames: [
+        for (final definition in regionDefinitions)
+          definition['name'] as String,
+      ],
+      warpExitRegion: regionDefinitions.isEmpty ? null : region,
       aiRegionNodeCount: scan.aiRegionNodes,
       plainNodeCount: scan.plainNodes,
     );
@@ -301,6 +318,13 @@ class ProfilesAction extends _$ProfilesAction {
     if (carrierDefinitions.isNotEmpty) {
       await _saveWarpCarrierProxies(carrierDefinitions);
     }
+    final regionProxies = regionDefinitions.isEmpty
+        ? const <CustomProxy>[]
+        : await _saveSlotProxies(
+            regionDefinitions,
+            isWarpRegionProxyName,
+            refreshedWarpCarrierProxies,
+          );
     final profile = Profile.custom(label: label).copyWith(
       overrides: template.overrides,
       selectedMap: template.selectedMap,
@@ -319,13 +343,16 @@ class ProfilesAction extends _$ProfilesAction {
       ref
           .read(profileRulesProvider(profile.id).notifier)
           .setAll(template.rules),
-      if (homeProxies.isNotEmpty)
+      if (homeProxies.isNotEmpty || regionProxies.isNotEmpty)
         ref.read(proxyDialersProvider(profile.id).notifier).setAll({
           for (final proxy in homeProxies)
             proxy.id:
                 template.carrierGroupName ??
                 template.frontGroupName ??
                 template.autoSelectGroupName,
+          // Region carriers dial through a volunteer in the target
+          // country, so the WARP session lands its exit there.
+          for (final proxy in regionProxies) proxy.id: regionHome!,
         }),
     ]);
     ref.read(currentProfileIdProvider.notifier).value = profile.id;
@@ -360,6 +387,12 @@ class ProfilesAction extends _$ProfilesAction {
 
   Future<List<Map<String, dynamic>>> _fetchHomeExitDefinitions(
     Future<String> Function(String url)? fetch,
+  ) async => [
+    for (final slot in await _fetchHomeExitSlots(fetch)) slot.definition,
+  ];
+
+  Future<List<HomeExitSlot>> _fetchHomeExitSlots(
+    Future<String> Function(String url)? fetch,
   ) async {
     final load =
         fetch ??
@@ -367,7 +400,7 @@ class ProfilesAction extends _$ProfilesAction {
             (await request.getTextResponseForUrl(url)).data ?? '';
     for (final source in homeExitSources) {
       try {
-        final definitions = homeExitDefinitions(await load(source));
+        final definitions = homeExitSlots(await load(source));
         if (definitions.isNotEmpty) {
           return definitions;
         }

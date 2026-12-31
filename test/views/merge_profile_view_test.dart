@@ -22,6 +22,7 @@ class _RecordingProfilesAction extends ProfilesAction {
     required String label,
     required List<int> subscriptionIds,
     bool homeExit = false,
+    String? warpExitRegion,
     Future<String> Function(String url)? homeExitFetch,
     WarpHttp? warpHttp,
     void Function()? onCarrierDegraded,

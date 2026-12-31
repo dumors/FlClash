@@ -285,6 +285,20 @@ class Preferences {
     }
   }
 
+  Future<String?> getWarpExitRegion() async {
+    final preferences = await _store.value;
+    return preferences?.getString(warpExitRegionKey);
+  }
+
+  Future<void> saveWarpExitRegion(String? region) async {
+    final preferences = await _store.value;
+    if (region == null) {
+      await preferences?.remove(warpExitRegionKey);
+    } else {
+      await preferences?.setString(warpExitRegionKey, region);
+    }
+  }
+
   Future<void> clearWarpTeam() async {
     final preferences = await _store.value;
     await preferences?.remove(warpTeamDeviceKey);

@@ -726,6 +726,8 @@
   "customProfile": "カスタム",
   "mergeSubscriptions": "サブスクリプションを統合",
   "mergeSubscriptionsTip": "2つ以上のサブスクリプションを選ぶと、統一ルールと自動選択を備えた1つのプロファイルに統合されます。",
+  "warpExitRegion": "WARP 出口リージョン",
+  "warpExitRegionAuto": "自動",
   "homeExit": "Copilot 用ホーム出口",
   "homeExitTip": "Copilot の通信は自動選択を経由してボランティアの家庭回線（VPNGate）から出ます。他の AI は対応リージョンのノードを使います。",
   "homeExitFetchFailed": "ホーム出口リストを取得できませんでした。接続を確認して再試行するか、ホーム出口をオフにしてください。",

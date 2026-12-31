@@ -173,6 +173,37 @@ void main() {
       expect(play, lessThan(cnDirect));
     });
 
+    test('warp exit region routes gemini, copilot stays home', () {
+      final template = buildMergedProfileTemplate(
+        subscriptions: [_subscription('CFNext'), _subscription('edgetunnel')],
+        autoSelectName: '自动选择',
+        nodeSelectName: '节点选择',
+        homeProxyNames: ['家宽 1', '家宽 2'],
+        warpCarrierNames: ['团队 WARP H3 1'],
+        warpRegionNames: ['WARP·日本 1', 'WARP·日本 2'],
+        warpExitRegion: 'JP',
+      )!;
+      final groups = {for (final group in template.groups) group.name: group};
+      expect(groups['WARP·日本']!.proxies, [
+        'WARP·日本 1',
+        'WARP·日本 2',
+        '家宽出口',
+      ]);
+      expect(groups['WARP·日本']!.interval, 1800);
+      expect(groups['WARP·日本']!.tolerance, 300);
+      expect(groups['YouTube']!.proxies, contains('WARP·日本'));
+      expect(groups['AI']!.proxies, contains('WARP·日本'));
+      final gemini = template.rules.firstWhere(
+        (rule) => rule.content == 'gemini.google.com',
+      );
+      final copilot = template.rules.firstWhere(
+        (rule) => rule.content == 'copilot.microsoft.com',
+      );
+      expect(gemini.ruleTarget, 'WARP·日本');
+      expect(copilot.ruleTarget, '家宽出口');
+      expect(template.warpRegionGroupName, 'WARP·日本');
+    });
+
     test('without plain region nodes gemini takes the home exits too', () {
       final template = buildMergedProfileTemplate(
         subscriptions: [_subscription('PANEL'), _subscription('muse')],
@@ -269,8 +300,8 @@ void main() {
       );
       expect(carrier.type, GroupType.URLTest);
       expect(carrier.proxies, ['自动选择', 'WARP 1', 'WARP 2']);
-      expect(carrier.interval, 600);
-      expect(carrier.tolerance, 100);
+      expect(carrier.interval, 1800);
+      expect(carrier.tolerance, 300);
       expect(carrier.timeout, 10000);
       expect(carrier.lazy, isFalse);
 

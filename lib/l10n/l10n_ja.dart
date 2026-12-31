@@ -2308,6 +2308,12 @@ class AppLocalizationsJa extends AppLocalizations {
       '2つ以上のサブスクリプションを選ぶと、統一ルールと自動選択を備えた1つのプロファイルに統合されます。';
 
   @override
+  String get warpExitRegion => 'WARP 出口リージョン';
+
+  @override
+  String get warpExitRegionAuto => '自動';
+
+  @override
   String get homeExit => 'Copilot 用ホーム出口';
 
   @override

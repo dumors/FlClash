@@ -21,6 +21,7 @@ typedef MergedProfileTemplate = ({
   String? aiRegionGroupName,
   String? frontGroupName,
   String? carrierGroupName,
+  String? warpRegionGroupName,
 });
 
 const aiRegionGroupName = 'AI 地区优选';
@@ -185,6 +186,8 @@ MergedProfileTemplate? buildMergedProfileTemplate({
   required String nodeSelectName,
   List<String> homeProxyNames = const [],
   List<String> warpCarrierNames = const [],
+  List<String> warpRegionNames = const [],
+  String? warpExitRegion,
   int aiRegionNodeCount = 0,
   int plainNodeCount = 0,
 }) {
@@ -223,6 +226,9 @@ MergedProfileTemplate? buildMergedProfileTemplate({
   final carrierGroup = homeProxyNames.isNotEmpty && warpCarrierNames.isNotEmpty
       ? freeName(warpCarrierGroupName)
       : null;
+  final regionGroup = warpExitRegion != null && warpRegionNames.isNotEmpty
+      ? freeName(warpRegionGroupName(warpExitRegion))
+      : null;
   final groups = <ProxyGroup>[
     ProxyGroup(
       id: snowflake.id,
@@ -242,8 +248,11 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         // proven subscription front instead of blocking home exits.
         proxies: [autoSelect, ...warpCarrierNames],
         url: defaultTestUrl,
-        interval: 600,
-        tolerance: 100,
+        // Sticky: probing every carrier often and switching on small
+        // wins breaks live streams; only failure or a clearly faster
+        // sustained carrier replaces the locked endpoint.
+        interval: 1800,
+        tolerance: 300,
         lazy: false,
         // A cold auto-select probe (DNS, dial, TLS) can pass 5s and be
         // marked dead, handing the race to a slow WARP by default.
@@ -270,6 +279,20 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         lazy: false,
         timeout: 30000,
       ),
+    if (regionGroup != null)
+      ProxyGroup(
+        id: snowflake.id,
+        name: regionGroup,
+        type: GroupType.URLTest,
+        // Home exit stays in the race as fallback when the region
+        // session cannot land; never worse than before.
+        proxies: [...warpRegionNames, ?homeGroup],
+        url: defaultTestUrl,
+        interval: 1800,
+        tolerance: 300,
+        lazy: false,
+        timeout: 30000,
+      ),
     for (final name in _serviceGroups.keys)
       ProxyGroup(
         id: snowflake.id,
@@ -278,6 +301,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         proxies: name == 'AI'
             ? [
                 ?aiRegionGroup,
+                ?regionGroup,
                 ?homeGroup,
                 ?carrierGroup,
                 autoSelect,
@@ -286,6 +310,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
               ]
             : [
                 autoSelect,
+                ?regionGroup,
                 ?carrierGroup,
                 ?homeGroup,
                 nodeSelect,
@@ -309,6 +334,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
     serviceNames: serviceNames,
     homeGroup: homeGroup,
     geminiHome: homeGroup != null && aiRegionGroup == null,
+    regionGroup: regionGroup,
   );
   return (
     groups: groups,
@@ -338,6 +364,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
     aiRegionGroupName: aiRegionGroup,
     frontGroupName: frontGroup,
     carrierGroupName: carrierGroup,
+    warpRegionGroupName: regionGroup,
   );
 }
 
@@ -384,6 +411,7 @@ List<Rule> _mergedRules({
   required Map<String, String> serviceNames,
   required String? homeGroup,
   required bool geminiHome,
+  String? regionGroup,
 }) {
   return [
     for (final raw in [
@@ -394,7 +422,7 @@ List<Rule> _mergedRules({
       for (final domain in _copilotRules)
         '$domain,${homeGroup ?? serviceNames['AI']}',
       for (final domain in _geminiRules)
-        '$domain,${geminiHome ? homeGroup : serviceNames['AI']}',
+        '$domain,${regionGroup ?? (geminiHome ? homeGroup : serviceNames['AI'])}',
       for (final entry in _serviceGroups.entries)
         for (final domain in entry.value) '$domain,${serviceNames[entry.key]}',
       for (final domain in _googlePlayRules) '$domain,$autoSelect',

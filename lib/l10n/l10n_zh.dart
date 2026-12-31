@@ -2299,6 +2299,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mergeSubscriptionsTip => '至少选择两个订阅，合并为一套统一分流、自动选择的配置。';
 
   @override
+  String get warpExitRegion => 'WARP 出口地区';
+
+  @override
+  String get warpExitRegionAuto => '自动';
+
+  @override
   String get homeExit => 'Copilot 家宽出口';
 
   @override

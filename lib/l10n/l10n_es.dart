@@ -2438,6 +2438,12 @@ class AppLocalizationsEs extends AppLocalizations {
       'Selecciona al menos dos suscripciones para combinarlas en un perfil con reglas unificadas y selección automática.';
 
   @override
+  String get warpExitRegion => 'Región de salida WARP';
+
+  @override
+  String get warpExitRegionAuto => 'Auto';
+
+  @override
   String get homeExit => 'Salida doméstica para Copilot';
 
   @override

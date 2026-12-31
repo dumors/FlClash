@@ -2444,6 +2444,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get warpExitRegionAuto => 'Auto';
 
   @override
+  String get warpExitRegionApplied => 'Appliqué au profil fusionné actuel';
+
+  @override
   String get homeExit => 'Sortie domestique pour Copilot';
 
   @override

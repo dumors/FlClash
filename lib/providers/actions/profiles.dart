@@ -359,6 +359,116 @@ class ProfilesAction extends _$ProfilesAction {
     return profile.id;
   }
 
+  /// Changes the WARP exit region on the current merged profile in
+  /// place: groups and rules regenerate around the same subscriptions,
+  /// picks that still name a member survive, and the profile reapplies
+  /// without deleting or re-merging. False when the current profile is
+  /// not a merged one, leaving the region for the next merge.
+  Future<bool> applyWarpExitRegion(
+    String? region, {
+    Future<String> Function(String url)? homeExitFetch,
+    WarpHttp? warpHttp,
+  }) async {
+    await preferences.saveWarpExitRegion(region);
+    final current = ref.read(currentProfileProvider);
+    if (current == null || current.type != ProfileType.custom) {
+      return false;
+    }
+    final memberLabels = current.overrides.proxyProviders.keys.toSet();
+    final subscriptions = [
+      for (final profile in ref.read(profilesProvider))
+        if (profile.type != ProfileType.custom &&
+            memberLabels.contains(profile.realLabel))
+          profile,
+    ];
+    if (subscriptions.length < 2) {
+      return false;
+    }
+    final slots = await _fetchHomeExitSlots(homeExitFetch);
+    final definitions = [for (final slot in slots) slot.definition];
+    final carrierDefinitions = await _warpCarrierDefinitions(warpHttp, null);
+    final regionHome = region == null
+        ? null
+        : slots
+              .where((slot) => slot.country == region)
+              .map((slot) => slot.definition['name'] as String)
+              .firstOrNull;
+    final regionDefinitions = region == null || regionHome == null
+        ? const <Map<String, dynamic>>[]
+        : warpRegionDefinitions(carrierDefinitions, region);
+    final scan = await _scanSubscriptions(subscriptions);
+    final appLocalizations = currentAppLocalizations;
+    final template = buildMergedProfileTemplate(
+      subscriptions: subscriptions,
+      autoSelectName: appLocalizations.autoSelect,
+      nodeSelectName: appLocalizations.nodeSelect,
+      homeProxyNames: [
+        for (final definition in definitions) definition['name'] as String,
+      ],
+      warpCarrierNames: [
+        for (final definition in carrierDefinitions)
+          definition['name'] as String,
+      ],
+      warpRegionNames: [
+        for (final definition in regionDefinitions)
+          definition['name'] as String,
+      ],
+      warpExitRegion: regionDefinitions.isEmpty ? null : region,
+      aiRegionNodeCount: scan.aiRegionNodes,
+      plainNodeCount: scan.plainNodes,
+    );
+    if (template == null) {
+      return false;
+    }
+    final homeProxies = await _saveHomeExitProxies(definitions);
+    if (carrierDefinitions.isNotEmpty) {
+      await _saveWarpCarrierProxies(carrierDefinitions);
+    }
+    final regionProxies = regionDefinitions.isEmpty
+        ? const <CustomProxy>[]
+        : await _saveSlotProxies(
+            regionDefinitions,
+            isWarpRegionProxyName,
+            refreshedWarpCarrierProxies,
+          );
+    final members = {
+      for (final group in template.groups)
+        group.name: {...?group.proxies, ...?group.use},
+    };
+    final selectedMap = {
+      ...template.selectedMap,
+      for (final entry in current.selectedMap.entries)
+        if (members[entry.key]?.contains(entry.value) ?? false)
+          entry.key: entry.value,
+    };
+    ref
+        .read(profilesProvider.notifier)
+        .put(
+          current.copyWith(
+            overrides: template.overrides,
+            selectedMap: selectedMap,
+          ),
+        );
+    await Future.wait([
+      ref
+          .read(proxyGroupsProvider(current.id).notifier)
+          .setAll(template.groups),
+      ref
+          .read(profileRulesProvider(current.id).notifier)
+          .setAll(template.rules),
+      ref.read(proxyDialersProvider(current.id).notifier).setAll({
+        for (final proxy in homeProxies)
+          proxy.id:
+              template.carrierGroupName ??
+              template.frontGroupName ??
+              template.autoSelectGroupName,
+        for (final proxy in regionProxies) proxy.id: regionHome!,
+      }),
+    ]);
+    ref.read(setupActionProvider.notifier).applyProfileDebounce(silence: true);
+    return true;
+  }
+
   Future<MergedProxyScan> _scanSubscriptions(
     List<Profile> subscriptions,
   ) async {

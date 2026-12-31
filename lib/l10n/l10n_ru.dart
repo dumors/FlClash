@@ -2420,6 +2420,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get warpExitRegionAuto => 'Авто';
 
   @override
+  String get warpExitRegionApplied =>
+      'Применено к текущему объединённому профилю';
+
+  @override
   String get homeExit => 'Домашний выход для Copilot';
 
   @override

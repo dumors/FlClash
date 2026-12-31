@@ -2314,6 +2314,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get warpExitRegionAuto => '自動';
 
   @override
+  String get warpExitRegionApplied => '現在の統合プロファイルに適用しました';
+
+  @override
   String get homeExit => 'Copilot 用ホーム出口';
 
   @override

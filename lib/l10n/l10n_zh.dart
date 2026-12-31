@@ -2305,6 +2305,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get warpExitRegionAuto => '自动';
 
   @override
+  String get warpExitRegionApplied => '已应用到当前合并配置';
+
+  @override
   String get homeExit => 'Copilot 家宽出口';
 
   @override

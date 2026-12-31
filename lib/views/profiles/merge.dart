@@ -247,7 +247,7 @@ class _MergeSubscriptionsViewState
                 ),
                 onPressed: _creating
                     ? null
-                    : () {
+                    : () async {
                         final options = <String?>[
                           null,
                           ...warpExitRegions.keys,
@@ -257,8 +257,34 @@ class _MergeSubscriptionsViewState
                                 options.length];
                         setState(() {
                           _warpExitRegion = next;
+                          _creating = true;
                         });
-                        preferences.saveWarpExitRegion(next);
+                        try {
+                          final applied = await ref
+                              .read(profilesActionProvider.notifier)
+                              .applyWarpExitRegion(next);
+                          if (applied && mounted) {
+                            await dialogs.showAlert(
+                              message: TextSpan(
+                                text: appLocalizations.warpExitRegionApplied,
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            await dialogs.showAlert(
+                              message: TextSpan(
+                                text: e is MessageException ? e.message : '$e',
+                              ),
+                            );
+                          }
+                        } finally {
+                          if (mounted) {
+                            setState(() {
+                              _creating = false;
+                            });
+                          }
+                        }
                       },
               ),
               FormRow(

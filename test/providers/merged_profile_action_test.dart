@@ -254,6 +254,84 @@ proxies:
     expect(profile!.selectedMap['GLOBAL'], currentAppLocalizations.nodeSelect);
   });
 
+  test('exit region changes on the merged profile in place', () async {
+    final testDatabase = useTestDatabase();
+    await mockPreferences();
+    final panel = Profile.normal(
+      label: 'PANEL',
+      url: 'https://example.com/panel',
+    );
+    final muse = Profile.normal(label: 'muse', url: 'https://example.com/m');
+    final container = ProviderContainer(
+      overrides: [
+        currentProfileIdProvider.overrideWithBuild((_, _) => panel.id),
+        profilesProvider.overrideWith(() => TestProfiles([panel, muse])),
+      ],
+    );
+    addTearDown(container.dispose);
+    final action = container.read(profilesActionProvider.notifier);
+    Future<({int status, String body})> warpHttp(
+      String method,
+      String url,
+      Map<String, String> headers,
+      String? body,
+    ) async => (
+      status: 200,
+      body: json.encode({
+        'id': 'device-1',
+        'token': 'token-1',
+        'warp_enabled': true,
+        'config': {
+          'client_id': base64.encode([1, 2, 3]),
+          'peers': [
+            {'public_key': 'server-public-key'},
+          ],
+          'interface': {
+            'addresses': {'v4': '172.16.0.2', 'v6': ''},
+          },
+        },
+      }),
+    );
+    final id = await action.createMergedProfile(
+      label: 'Merged',
+      subscriptionIds: [panel.id, muse.id],
+      homeExit: true,
+      homeExitFetch: (_) async => _homeCsv(),
+      warpHttp: warpHttp,
+    );
+    expect(id, isNotNull);
+    action.setSelection(id!, 'YouTube', 'WARP 前置');
+
+    final applied = await action.applyWarpExitRegion(
+      'JP',
+      homeExitFetch: (_) async => _homeCsv(),
+      warpHttp: warpHttp,
+    );
+
+    expect(applied, isTrue);
+    expect(await preferences.getWarpExitRegion(), 'JP');
+    final groups = await testDatabase.proxyGroupsDao.query(id).get();
+    final byName = {for (final group in groups) group.name: group};
+    expect(byName.keys, contains('WARP·日本'));
+    expect(byName['YouTube']!.proxies, contains('WARP·日本'));
+    final rules = await testDatabase.rulesDao.queryProfileRules(id).get();
+    expect(rules.where((rule) => rule.ruleTarget == 'WARP·日本'), hasLength(2));
+    final profile = container.read(profilesProvider).getProfile(id);
+    expect(profile!.selectedMap['YouTube'], 'WARP 前置');
+
+    // The debounced apply has no core to land on here and falls back;
+    // put the merged profile back before changing region again.
+    container.read(currentProfileIdProvider.notifier).value = id;
+    final backToAuto = await action.applyWarpExitRegion(
+      null,
+      homeExitFetch: (_) async => _homeCsv(),
+      warpHttp: warpHttp,
+    );
+    expect(backToAuto, isTrue);
+    final after = await testDatabase.proxyGroupsDao.query(id).get();
+    expect(after.map((group) => group.name), isNot(contains('WARP·日本')));
+  });
+
   test('a failed home-exit fetch creates nothing', () async {
     final testDatabase = useTestDatabase();
     await mockPreferences();

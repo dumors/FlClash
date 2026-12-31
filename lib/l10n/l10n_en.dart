@@ -2419,6 +2419,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get warpExitRegionAuto => 'Auto';
 
   @override
+  String get warpExitRegionApplied => 'Applied to the current merged profile';
+
+  @override
   String get homeExit => 'Home exit for Copilot';
 
   @override

@@ -4479,6 +4479,12 @@ abstract class AppLocalizations {
   /// **'Auto'**
   String get warpExitRegionAuto;
 
+  /// No description provided for @warpExitRegionApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied to the current merged profile'**
+  String get warpExitRegionApplied;
+
   /// No description provided for @homeExit.
   ///
   /// In en, this message translates to:

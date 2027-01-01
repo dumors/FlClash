@@ -705,6 +705,7 @@ List<Map<String, dynamic>> warpMasqueDefinitions(
     if (device.ipv6.isNotEmpty)
       'ipv6': device.ipv6.contains('/') ? device.ipv6 : '${device.ipv6}/128',
     'congestion-controller': 'bbr',
+    'bbr-profile': 'aggressive',
     'cwnd': 64,
     'ip-stack': {'congestion-controller': 'bbr'},
     'handshake-timeout': 5,
@@ -1120,6 +1121,7 @@ List<Map<String, dynamic>> warpTeamMasqueDefinitions(WarpMasqueDevice device) {
     if (device.ipv6.isNotEmpty)
       'ipv6': device.ipv6.contains('/') ? device.ipv6 : '${device.ipv6}/128',
     'congestion-controller': 'bbr',
+    'bbr-profile': 'aggressive',
     'cwnd': 64,
     'ip-stack': {'congestion-controller': 'bbr'},
     'handshake-timeout': 5,

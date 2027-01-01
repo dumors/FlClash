@@ -556,8 +556,21 @@ class ProfilesAction extends _$ProfilesAction {
     final missingWarpExit =
         proxyNames.any(isWarpCarrierProxyName) &&
         !groupNames.contains(warpExitGroupName);
+    // Profiles from the WARP-first round park YouTube on the WARP
+    // exit and carry H2 slots there; both regressed streaming
+    // below the subscription path, so regenerate once.
+    final staleStreaming = groups.any(
+      (group) =>
+          (group.name == 'YouTube' || group.name == 'Streaming') &&
+          (group.proxies?.firstOrNull == warpExitGroupName) ||
+          (group.name == warpExitGroupName &&
+              (group.proxies ?? const <String>[]).any(
+                (member) => member.contains(' H2 '),
+              )),
+    );
     if (!broken &&
         !missingWarpExit &&
+        !staleStreaming &&
         expandedDomainRegionRoutes(routes).keys.every(present.contains)) {
       return;
     }

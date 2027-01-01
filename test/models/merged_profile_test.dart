@@ -182,7 +182,7 @@ void main() {
         autoSelectName: '自动选择',
         nodeSelectName: '节点选择',
         homeProxyNames: ['家宽 1', '家宽 2'],
-        warpCarrierNames: ['团队 WARP H3 1'],
+        warpCarrierNames: ['团队 WARP H3 1', '团队 WARP H2 1', '团队 WARP 1'],
         warpRegionNames: ['WARP·日本 1', 'WARP·日本 2'],
         warpExitRegion: 'JP',
         homeNamesByRegion: {
@@ -213,7 +213,7 @@ void main() {
         autoSelectName: '自动选择',
         nodeSelectName: '节点选择',
         homeProxyNames: ['家宽 1'],
-        warpCarrierNames: ['团队 WARP H3 1'],
+        warpCarrierNames: ['团队 WARP H3 1', '团队 WARP H2 1', '团队 WARP 1'],
         warpRegionNamesByRegion: {
           'SG': ['WARP·新加坡 1'],
         },
@@ -527,7 +527,7 @@ void main() {
         autoSelectName: '自动选择',
         nodeSelectName: '节点选择',
         homeProxyNames: ['家宽 1'],
-        warpCarrierNames: ['团队 WARP H3 1'],
+        warpCarrierNames: ['团队 WARP H3 1', '团队 WARP H2 1', '团队 WARP 1'],
       )!;
       final groups = {for (final group in template.groups) group.name: group};
       for (final service in ['YouTube', 'Streaming', 'AI']) {
@@ -537,10 +537,14 @@ void main() {
           reason: service,
         );
       }
-      expect(groups['YouTube']!.proxies!.first, 'WARP 出口');
-      expect(groups['Streaming']!.proxies!.first, 'WARP 出口');
+      // Auto-select first again: forcing WARP first made YouTube
+      // slower than the subscription path. WARP exit is fallback.
+      expect(groups['YouTube']!.proxies!.first, '自动选择');
+      expect(groups['YouTube']!.proxies![1], 'WARP 出口');
+      expect(groups['Streaming']!.proxies!.first, '自动选择');
+      // H3 only in the streaming exit; H2 capsules stall video.
       expect(groups['WARP 出口']!.proxies, ['团队 WARP H3 1']);
-      expect(template.selectedMap['YouTube'], 'WARP 出口');
+      expect(template.selectedMap['YouTube'], '自动选择');
       expect(groups.keys, isNot(contains('AI 地区优选')));
       expect(template.selectedMap['AI'], '自动选择');
       expect(template.selectedMap['GLOBAL'], '节点选择');

@@ -284,10 +284,23 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         id: snowflake.id,
         name: warpExitGroup,
         type: GroupType.URLTest,
-        proxies: warpCarrierNames,
+        // H3 only: an H2 slot answers probes at H3-like latency but
+        // carries IP packets as TCP capsules, so inner TCP over TCP
+        // stalls video while looking alive. WireGuard slots were
+        // dead on the user's network. H2/WG stay in the carrier
+        // group for home dialing, not in the streaming exit.
+        proxies: [
+          for (final name in warpCarrierNames)
+            if (name.contains(' H3 ')) name,
+        ].isEmpty
+            ? warpCarrierNames
+            : [
+                for (final name in warpCarrierNames)
+                  if (name.contains(' H3 ')) name,
+              ],
         url: defaultTestUrl,
         interval: 1800,
-        tolerance: 300,
+        tolerance: 100,
         lazy: true,
         timeout: 10000,
       ),
@@ -356,8 +369,13 @@ MergedProfileTemplate? buildMergedProfileTemplate({
                 ...groupNames,
               ]
             : [
-                ?warpExitGroup,
+                // Auto-select first: forcing WARP first regressed
+                // YouTube below the subscription path the user had
+                // yesterday (304KB/s, buffering). WARP exit is the
+                // fallback when auto-select dies, and stays manually
+                // selectable.
                 autoSelect,
+                ?warpExitGroup,
                 ...groupNames,
                 ...regionGroups.values,
                 ?carrierGroup,
@@ -366,7 +384,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
               ],
         defaultSelected: name == 'AI'
             ? aiRegionGroup ?? autoSelect
-            : warpExitGroup ?? autoSelect,
+            : autoSelect,
       ),
     for (final (index, label) in memberLabels.indexed)
       ProxyGroup(
@@ -405,7 +423,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
       for (final entry in serviceNames.entries)
         entry.value: entry.key == 'AI'
             ? aiRegionGroup ?? autoSelect
-            : warpExitGroup ?? autoSelect,
+            : autoSelect,
       for (final entry in regionGroups.entries)
         entry.value:
             regionNamesByRegion[entry.key]!.firstOrNull ??

@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show clampDouble, lerpDouble;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -41,6 +43,7 @@ class _StartPress extends ConsumerStatefulWidget {
 }
 
 class _StartPressState extends ConsumerState<_StartPress> {
+  final _buttonKey = GlobalKey();
   var _hovered = false;
   var _focused = false;
 
@@ -54,38 +57,100 @@ class _StartPressState extends ConsumerState<_StartPress> {
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
+    final paused = widget.suspended;
     final ring = _focused
-        ? focusRingSide(colorScheme, fill: colorScheme.primary, standsOff: true)
+        ? focusRingSide(
+            colorScheme,
+            fill: paused ? null : colorScheme.primary,
+            standsOff: true,
+          )
         : null;
-    final requested =
-        ref.watch(androidServiceViewProvider.select((s) => s.last?.wanted)) ??
-        widget.running;
-    final tooltip = widget.suspended
+    final tooltip = paused
         ? appLocalizations.suspended
-        : requested
+        : widget.running
         ? appLocalizations.stop
         : appLocalizations.start;
-    return Tooltip(
-      message: tooltip,
-      child: Semantics(
-        button: true,
-        enabled: true,
-        label: tooltip,
-        child: PressRegion(
-          onTap: () => ref.read(commonActionProvider.notifier).toggleRunning(),
-          onHover: (value) => setState(() => _hovered = value),
-          onFocusChange: (value) => setState(() => _focused = value),
-          child: ElasticPress(
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: _overlay),
-              duration: context.motionDuration(_stateDuration),
-              builder: (_, overlay, _) => widget.builder(overlay, ring),
+    // Keeps its focus as the menu's anchor comes and goes around it.
+    Widget button(VoidCallback onTap) => KeyedSubtree(
+      key: _buttonKey,
+      child: Tooltip(
+        message: tooltip,
+        child: Semantics(
+          button: true,
+          enabled: true,
+          label: tooltip,
+          child: PressRegion(
+            onTap: onTap,
+            onHover: (value) => setState(() => _hovered = value),
+            onFocusChange: (value) => setState(() => _focused = value),
+            child: ElasticPress(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: _overlay),
+                duration: context.motionDuration(_stateDuration),
+                builder: (_, overlay, _) => widget.builder(overlay, ring),
+              ),
             ),
           ),
         ),
       ),
     );
+    if (!paused) {
+      return button(
+        () => ref.read(commonActionProvider.notifier).toggleRunning(),
+      );
+    }
+    return PopupAnchor(
+      bare: true,
+      targetBuilder: button,
+      popupBuilder: (_) => const _PausedMenu(),
+    );
   }
+}
+
+class _PausedMenu extends ConsumerWidget {
+  const _PausedMenu();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appLocalizations = context.appLocalizations;
+    final canResume = ref.watch(
+      runStateProvider.select((state) => state.canResume),
+    );
+    final action = ref.read(setupActionProvider.notifier);
+    ref.listen(runPausedProvider, (_, paused) {
+      if (!paused && ModalRoute.isCurrentOf(context) == true) {
+        Navigator.of(context).pop();
+      }
+    });
+    return PopupMenu(
+      items: [
+        if (canResume)
+          PopupMenuItem(
+            label: appLocalizations.resumeHere,
+            onPressed: () =>
+                unawaited(globalState.safeRun(() => action.resume(on: true))),
+          ),
+        PopupMenuItem(
+          label: appLocalizations.stop,
+          onPressed: () =>
+              unawaited(globalState.safeRun(() => action.setRunning(false))),
+        ),
+      ],
+    );
+  }
+}
+
+({Color fill, Color ink}) _colorsOf(
+  BuildContext context, {
+  required bool suspended,
+}) {
+  final colorScheme = context.colorScheme;
+  return suspended
+      ? (
+          fill: SurfaceLevel.inset.colorOf(colorScheme),
+          ink: colorScheme.onSurface,
+        )
+      : (fill: colorScheme.primary, ink: colorScheme.onPrimary);
 }
 
 /// A circle with a play glyph while stopped that grows the cookie-9 of a
@@ -137,16 +202,20 @@ class _OutboundStartToggleState extends State<OutboundStartToggle>
   @override
   Widget build(BuildContext context) {
     final size = widget.size;
-    // Off reads red, on reads green, whatever the theme accent is.
+    // Off reads red, on reads green, whatever the theme accent is. A
+    // suspended tunnel keeps the muted upstream colors instead.
     const offColor = Color(0xFFD64545);
     const onColor = Color(0xFF2EAB66);
-    const ink = Color(0xFFFFFFFF);
+    final suspendedColors = _colorsOf(context, suspended: widget.suspended);
+    final ink = widget.suspended
+        ? suspendedColors.ink
+        : const Color(0xFFFFFFFF);
     final glyph = SizedBox.square(
       dimension: size,
       child: Center(
         child: widget.suspended
             ? GlyphIcon(
-                AppGlyphs.wifiOff,
+                AppGlyphs.onDemandPaused,
                 size: size * 0.34,
                 color: ink,
                 fill: 1,
@@ -170,16 +239,20 @@ class _OutboundStartToggleState extends State<OutboundStartToggle>
       builder: (overlay, ring) => AnimatedBuilder(
         animation: _progress,
         builder: (_, child) {
-          final fill = Color.lerp(
-            offColor,
-            onColor,
-            clampDouble(_progress.value, 0, 1),
-          )!;
+          final fill = widget.suspended
+              ? suspendedColors.fill
+              : Color.lerp(
+                  offColor,
+                  onColor,
+                  clampDouble(_progress.value, 0, 1),
+                )!;
           return CustomPaint(
             painter: _MorphPainter(
               progress: _progress.value,
               color: Color.alphaBlend(ink.withValues(alpha: overlay), fill),
-              shadow: fill.withValues(alpha: 0.3),
+              shadow: widget.suspended
+                  ? Colors.transparent
+                  : fill.withValues(alpha: 0.3),
               ring: ring,
             ),
             child: child,
@@ -322,12 +395,16 @@ class _BloomStartToggleState extends State<BloomStartToggle>
   @override
   Widget build(BuildContext context) {
     final card = DashboardColors.of(context).card;
-    // Off reads red, on reads green, whatever the theme accent is.
+    // Off reads red, on reads green, whatever the theme accent is. A
+    // suspended tunnel keeps the muted upstream colors instead.
     const offColor = Color(0xFFD64545);
     const onColor = Color(0xFF2EAB66);
-    const ink = Color(0xFFFFFFFF);
+    final suspendedColors = _colorsOf(context, suspended: widget.suspended);
+    final ink = widget.suspended
+        ? suspendedColors.ink
+        : const Color(0xFFFFFFFF);
     final size = widget.size;
-    final glyph = widget.suspended ? AppGlyphs.wifiOff : AppGlyphs.power;
+    final glyph = widget.suspended ? AppGlyphs.onDemandPaused : AppGlyphs.power;
     return _StartPress(
       running: widget.running,
       suspended: widget.suspended,
@@ -335,7 +412,9 @@ class _BloomStartToggleState extends State<BloomStartToggle>
         animation: _controller,
         builder: (_, _) {
           final time = _controller.value;
-          final primary = Color.lerp(offColor, onColor, time)!;
+          final primary = widget.suspended
+              ? suspendedColors.fill
+              : Color.lerp(offColor, onColor, time)!;
           final disc = _layerAt(time, _discDelay);
           return CustomPaint(
             painter: _BloomPainter(

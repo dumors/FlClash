@@ -1,0 +1,9 @@
+/home/hatch/workspace/flclash-fork/FlClash/plugins/native/rust/target/release/deps/zcheapstr-02d6e8906ea2c420.d: /home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zcheapstr-1.2.0/src/lib.rs /home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zcheapstr-1.2.0/src/str.rs /home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zcheapstr-1.2.0/src/../README.md
+
+/home/hatch/workspace/flclash-fork/FlClash/plugins/native/rust/target/release/deps/libzcheapstr-02d6e8906ea2c420.rlib: /home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zcheapstr-1.2.0/src/lib.rs /home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zcheapstr-1.2.0/src/str.rs /home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zcheapstr-1.2.0/src/../README.md
+
+/home/hatch/workspace/flclash-fork/FlClash/plugins/native/rust/target/release/deps/libzcheapstr-02d6e8906ea2c420.rmeta: /home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zcheapstr-1.2.0/src/lib.rs /home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zcheapstr-1.2.0/src/str.rs /home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zcheapstr-1.2.0/src/../README.md
+
+/home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zcheapstr-1.2.0/src/lib.rs:
+/home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zcheapstr-1.2.0/src/str.rs:
+/home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zcheapstr-1.2.0/src/../README.md:

@@ -1,0 +1,7 @@
+/home/hatch/workspace/flclash-fork/FlClash/plugins/native/rust/target/release/deps/zvariant_derive-875d19ad426188a6.d: /home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zvariant_derive-5.15.1/src/lib.rs /home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zvariant_derive-5.15.1/src/utils.rs /home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zvariant_derive-5.15.1/src/../README.md
+
+/home/hatch/workspace/flclash-fork/FlClash/plugins/native/rust/target/release/deps/libzvariant_derive-875d19ad426188a6.so: /home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zvariant_derive-5.15.1/src/lib.rs /home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zvariant_derive-5.15.1/src/utils.rs /home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zvariant_derive-5.15.1/src/../README.md
+
+/home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zvariant_derive-5.15.1/src/lib.rs:
+/home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zvariant_derive-5.15.1/src/utils.rs:
+/home/hatch/workspace/flclash-fork/toolchain/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zvariant_derive-5.15.1/src/../README.md:

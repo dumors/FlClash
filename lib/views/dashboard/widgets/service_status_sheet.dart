@@ -1,9 +1,9 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/service_probe.dart';
+import 'package:fl_clash/host/probes.dart';
 import 'package:fl_clash/features/features.dart';
 import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/providers/routed_probe.dart';
 import 'package:fl_clash/providers/service_status.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -52,7 +52,7 @@ class _ServiceStatusSheetState extends ConsumerState<ServiceStatusSheet> {
         IconButtonData(
           glyph: AppGlyphs.bolt,
           tooltip: localizations.serviceCheckAll,
-          isLoading: targets.any(state.isLoading),
+          isLoading: targets.any(state.isChecking),
           onPressed: () => services.refresh(targets),
         ),
         IconButtonData(
@@ -79,7 +79,7 @@ class _ServiceStatusSheetState extends ConsumerState<ServiceStatusSheet> {
                   position: ItemPosition.get(index, targets.length),
                   child: _ServiceRow(
                     target: target,
-                    entry: state.entryOf(target),
+                    entry: state[target.id],
                     onCheck: () => services.refresh([target]),
                   ),
                 );
@@ -198,7 +198,6 @@ class _ServiceManageItem extends StatelessWidget {
           position: position,
           child: DecorationListItem(
             minVerticalPadding: _rowBadgeInset,
-            minHeight: _rowBadgeSize + 2 * _rowBadgeInset,
             contentPadding: EdgeInsetsDirectional.only(
               start: _rowBadgeInset,
               end: context.listInsets.trailing - Switch.edgeInset,
@@ -340,7 +339,7 @@ class _ServiceRow extends ConsumerStatefulWidget {
   });
 
   final ServiceTarget target;
-  final ProbeEntry<ServiceCheck> entry;
+  final ServiceEntry? entry;
   final VoidCallback onCheck;
 
   @override
@@ -356,22 +355,20 @@ class _ServiceRowState extends ConsumerState<_ServiceRow>
         .copyWith(color: context.colorScheme.onSurfaceVariant);
     final target = widget.target;
     final entry = widget.entry;
-    final check = entry.value;
-    final loading = entry.isLoading;
+    final check = entry?.found;
+    final loading = entry?.state == ProbeState.asking;
     final serviceIp = check?.ip;
     final node = check?.node;
     _showNode(serviceIp == null ? node : null);
-    final ipEntry = serviceIp == null && node != null
-        ? ref.watch(
-            outboundIpProbeProvider.select((state) => state.entryOf(node)),
-          )
+    final awaitsNode = serviceIp == null && node != null;
+    final ipEntry = awaitsNode
+        ? ref.watch(outboundIpProbeProvider.select((exits) => exits[node]))
         : null;
-    final outboundIp = ipEntry?.value;
+    final outboundIp = ipEntry?.found;
     final service = ServiceStatusEntry(target, entry);
     return LayoutBuilder(
       builder: (context, constraints) => DecorationListItem(
         minVerticalPadding: _rowBadgeInset,
-        minHeight: _rowBadgeSize + 2 * _rowBadgeInset,
         contentPadding: EdgeInsetsDirectional.only(
           start: _rowBadgeInset,
           end: context.listInsets.trailing,
@@ -396,8 +393,8 @@ class _ServiceRowState extends ConsumerState<_ServiceRow>
                     ? check?.region
                     : outboundIp?.countryCode ?? check?.region,
                 pending:
-                    ipEntry != null &&
-                    ipEntry.phase != ProbePhase.failed &&
+                    awaitsNode &&
+                    ipEntry?.state != ProbeState.failed &&
                     outboundIp == null,
                 fallback: node,
                 style: secondary,

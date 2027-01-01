@@ -274,7 +274,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         // sustained carrier replaces the locked endpoint.
         interval: 1800,
         tolerance: 300,
-        lazy: false,
+        lazy: true,
         // A cold auto-select probe (DNS, dial, TLS) can pass 5s and be
         // marked dead, handing the race to a slow WARP by default.
         timeout: 10000,
@@ -288,7 +288,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         url: defaultTestUrl,
         interval: 1800,
         tolerance: 300,
-        lazy: false,
+        lazy: true,
         timeout: 10000,
       ),
     if (aiRegionGroup != null)
@@ -307,9 +307,9 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         type: GroupType.URLTest,
         proxies: homeProxyNames,
         url: defaultTestUrl,
-        interval: 180,
+        interval: 900,
         tolerance: 100,
-        lazy: false,
+        lazy: true,
         timeout: 30000,
       ),
     for (final entry in regionGroups.entries)
@@ -342,9 +342,9 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         // the first alive member; manual picks still work.
         type: GroupType.Fallback,
         url: defaultTestUrl,
-        interval: 180,
+        interval: 900,
         timeout: 10000,
-        lazy: false,
+        lazy: true,
         proxies: name == 'AI'
             ? [
                 ?aiRegionGroup,
@@ -432,7 +432,7 @@ ProxyGroup _frontGroup(String name, List<String> memberLabels) {
     url: defaultTestUrl,
     interval: 300,
     tolerance: 100,
-    lazy: false,
+    lazy: true,
     timeout: 10000,
     excludeFilter: '$_junkFilter|$cfClassFilter',
   );

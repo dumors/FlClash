@@ -311,6 +311,16 @@ class Preferences {
     await preferences?.setString(domainRegionRoutesKey, routes);
   }
 
+  Future<List<String>> getRegionExitSummary() async {
+    final preferences = await _store.value;
+    return preferences?.getStringList(regionExitSummaryKey) ?? const [];
+  }
+
+  Future<void> saveRegionExitSummary(List<String> summary) async {
+    final preferences = await _store.value;
+    await preferences?.setStringList(regionExitSummaryKey, summary);
+  }
+
   Future<void> clearWarpTeam() async {
     final preferences = await _store.value;
     await preferences?.remove(warpTeamDeviceKey);

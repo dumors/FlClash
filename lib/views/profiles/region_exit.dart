@@ -33,6 +33,7 @@ class _RegionExitViewState extends ConsumerState<RegionExitView> {
   String? _region;
   var _applying = false;
   final _rows = <_RouteRow>[];
+  var _summary = const <String>[];
 
   @override
   void initState() {
@@ -41,6 +42,13 @@ class _RegionExitViewState extends ConsumerState<RegionExitView> {
       if (mounted) {
         setState(() {
           _region = region;
+        });
+      }
+    });
+    preferences.getRegionExitSummary().then((summary) {
+      if (mounted) {
+        setState(() {
+          _summary = summary;
         });
       }
     });
@@ -88,6 +96,9 @@ class _RegionExitViewState extends ConsumerState<RegionExitView> {
         final summary = ref
             .read(profilesActionProvider.notifier)
             .lastRegionExitSummary;
+        setState(() {
+          _summary = summary;
+        });
         await dialogs.showAlert(
           message: TextSpan(
             text: applied
@@ -144,6 +155,11 @@ class _RegionExitViewState extends ConsumerState<RegionExitView> {
                 ),
             ],
           ),
+          if (_summary.isNotEmpty)
+            generateSection(
+              title: '当前出口',
+              items: [for (final line in _summary) FormRow(title: line)],
+            ),
           generateSection(
             title: appLocalizations.domainRegionRoutes,
             footer: appLocalizations.regionExitRoutesTip,

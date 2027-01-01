@@ -1163,8 +1163,23 @@ List<Map<String, dynamic>> warpRegionDefinitions(
       if (definition['type'] == 'masque' && definition['network'] != 'h2')
         definition,
   ];
+  // Team first, then free: team-only clones all die together when
+  // the team registration or its ingress fails.
+  final team = [
+    for (final d in masque)
+      if ((d['name'] as String).startsWith(teamWarpCarrierProxyPrefix)) d,
+  ];
+  final free = [
+    for (final d in masque)
+      if (!(d['name'] as String).startsWith(teamWarpCarrierProxyPrefix)) d,
+  ];
+  final mixed = <Map<String, dynamic>>[];
+  for (var i = 0; i < 4; i++) {
+    if (i < team.length) mixed.add(team[i]);
+    if (i < free.length) mixed.add(free[i]);
+  }
   return [
-    for (final (index, definition) in masque.take(4).indexed)
+    for (final (index, definition) in mixed.take(6).indexed)
       {...definition, 'name': '${warpRegionGroupName(country)} ${index + 1}'},
   ];
 }
@@ -1187,7 +1202,13 @@ const builtinDomainRegionRoutes = <String, String>{
 /// Kaltura OTT and Akamai, so routing only the page domain leaves
 /// playback on whatever exit the generic rules pick.
 const domainRegionRelatedDomains = <String, List<String>>{
-  'mewatch.sg': ['mediacorp.sg', 'ott.kaltura.com', 'k-toggle.akamaized.net'],
+  'mewatch.sg': [
+    'mediacorp.sg',
+    'mediacorp.com',
+    'ott.kaltura.com',
+    'cdnapisec.kaltura.com',
+    'k-toggle.akamaized.net',
+  ],
   'abema.tv': ['abema.io', 'ameba.jp'],
   'tver.jp': ['tverapi.jp'],
   'wavve.com': ['wavve.tv'],
@@ -1231,4 +1252,80 @@ Map<String, String> parseDomainRegionRoutes(String text) {
     }
   }
   return routes;
+}
+
+/// Cloudflare egress ranges: a WARP exit is in country yet still a
+/// datacenter address, which region-locked streaming refuses.
+const _cloudflareV4 = <(int, int)>[
+  (0x6715F400, 22),
+  (0x6716C800, 22),
+  (0x671F0400, 22),
+  (0x68100000, 12),
+  (0x6CA2C000, 18),
+  (0x83004800, 22),
+  (0x8D654000, 18),
+  (0xA29E0000, 15),
+  (0xAC400000, 13),
+  (0xADF53000, 20),
+  (0xBC726000, 20),
+  (0xBE5DF000, 20),
+  (0xC5EAF000, 22),
+  (0xC6298000, 17),
+  (0xA29F0000, 16),
+];
+
+bool isCloudflareExitIp(String ip) {
+  final parts = ip.split('.').map(int.tryParse).toList();
+  if (parts.length != 4 || parts.any((part) => part == null)) {
+    return false;
+  }
+  final bits = parts.fold(0, (value, part) => (value << 8) | part!);
+  return _cloudflareV4.any((range) {
+    final mask = (0xFFFFFFFF << (32 - range.$2)) & 0xFFFFFFFF;
+    return bits & mask == range.$1 & mask;
+  });
+}
+
+typedef RegionExitCandidate = ({
+  String name,
+  String? country,
+  String? ip,
+  bool home,
+});
+
+/// WARP first: a verified in-country WARP exit plays locked
+/// services (the official Cloudflare client proves it), so home
+/// is only for when no WARP exit verifies in country — the dead
+/// carrier case that left domain traffic on a subscription node.
+RegionExitCandidate? pickRegionExit(
+  List<RegionExitCandidate> candidates,
+  String region, {
+  required bool residential,
+}) {
+  bool verified(RegionExitCandidate c) =>
+      c.country?.toUpperCase() == region && c.ip != null;
+  final order = <bool Function(RegionExitCandidate)>[
+    (c) => !c.home && verified(c),
+    (c) => c.home && verified(c),
+    (c) => c.home,
+    (_) => true,
+  ];
+  for (final test in order) {
+    for (final candidate in candidates) {
+      if (test(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return null;
+}
+
+String regionExitType(RegionExitCandidate candidate) {
+  if (candidate.ip == null) {
+    return '出口未验证';
+  }
+  if (candidate.home) {
+    return '家宽住宅';
+  }
+  return isCloudflareExitIp(candidate.ip!) ? 'WARP 机房' : 'WARP';
 }

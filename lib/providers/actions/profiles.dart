@@ -8,6 +8,10 @@ class ProfilesAction extends _$ProfilesAction {
   /// the confirmation dialog: what was picked and where it exits.
   List<String> lastRegionExitSummary = const [];
 
+  /// Spare volunteers from the last fetch, for replacing dead slots
+  /// after a real handshake check instead of waiting an hour.
+  List<HomeExitSlot> _homeCandidates = const [];
+
   Future<String?> _validateProfile(String path, String key) =>
       _core.validateProfile(path, key);
 
@@ -279,7 +283,10 @@ class ProfilesAction extends _$ProfilesAction {
     final slots = homeExit
         ? await _fetchHomeExitSlots(homeExitFetch)
         : const <HomeExitSlot>[];
-    final definitions = [for (final slot in slots) slot.definition];
+    _homeCandidates = slots;
+    final definitions = [
+      for (final slot in slots.take(homeExitProxyCount)) slot.definition,
+    ];
     final carrierDefinitions = homeExit
         ? await _warpCarrierDefinitions(warpHttp, onCarrierDegraded)
         : const <Map<String, dynamic>>[];
@@ -392,7 +399,10 @@ class ProfilesAction extends _$ProfilesAction {
       return false;
     }
     final slots = await _fetchHomeExitSlots(homeExitFetch);
-    final definitions = [for (final slot in slots) slot.definition];
+    _homeCandidates = slots;
+    final definitions = [
+      for (final slot in slots.take(homeExitProxyCount)) slot.definition,
+    ];
     final carrierDefinitions = await _warpCarrierDefinitions(warpHttp, null);
     final plan = await _regionPlan(slots, carrierDefinitions, region);
     final regionDefinitions = [
@@ -486,9 +496,16 @@ class ProfilesAction extends _$ProfilesAction {
         .applyProfile(silence: true, force: true)
         .timeout(const Duration(seconds: 30), onTimeout: () => false)
         .catchError((_) => false);
-    lastRegionExitSummary = reloaded
-        ? await _verifyRegionExits(plan, template.regionGroupNames)
-        : const [];
+    if (reloaded) {
+      final homeSummary = await _verifyAndReplaceHomeSlots();
+      lastRegionExitSummary = [
+        homeSummary,
+        ...await _verifyRegionExits(plan, template.regionGroupNames),
+      ];
+      await preferences.saveRegionExitSummary(lastRegionExitSummary);
+    } else {
+      lastRegionExitSummary = const [];
+    }
     return true;
   }
 
@@ -542,7 +559,7 @@ class ProfilesAction extends _$ProfilesAction {
     final homeNamesByRegion = <String, List<String>>{};
     for (final region in wanted) {
       final homes = [
-        for (final slot in slots)
+        for (final slot in slots.take(homeExitProxyCount))
           if (slot.country == region) slot.definition['name'] as String,
       ];
       homeNamesByRegion[region] = homes;
@@ -568,10 +585,93 @@ class ProfilesAction extends _$ProfilesAction {
     );
   }
 
-  /// Probes each region group's members for their real exit country
-  /// and selects a verified one: region WARP first, same-country
-  /// home when no WARP exit verifies (a carrier can be alive yet
-  /// land in another country, which is how mewatch stayed locked).
+  /// Real handshake check of every home slot, staggered three at a
+  /// time; dead slots are replaced from the spare candidate pool
+  /// and rechecked once, instead of hanging failed for an hour.
+  /// Returns a one-line alive/fastest summary for the user.
+  Future<String> _verifyAndReplaceHomeSlots() async {
+    Future<Map<String, int>> probe(List<String> names) async {
+      final alive = <String, int>{};
+      for (var i = 0; i < names.length; i += 3) {
+        final results = await Future.wait([
+          for (final name in names.skip(i).take(3))
+            _core.api
+                .testDelay(name, url: defaultTestUrl, timeout: 15000)
+                .then((result) => (name, result.value))
+                .catchError((_) => (name, -2)),
+        ]);
+        for (final (name, value) in results) {
+          if (value > 0) {
+            alive[name] = value;
+          }
+        }
+      }
+      return alive;
+    }
+
+    final names = homeExitProxyNames(homeExitProxyCount);
+    var alive = await probe(names);
+    final usedServers = <Object?>{
+      for (final proxy in await database.customProxiesDao.query().get())
+        if (isHomeExitProxyName(proxy.name)) proxy.definition['server'],
+    };
+    final spares = [
+      for (final slot in _homeCandidates.skip(homeExitProxyCount))
+        if (!usedServers.contains(slot.definition['server'])) slot,
+    ];
+    final dead = [
+      for (final name in names)
+        if (!alive.containsKey(name)) name,
+    ];
+    if (alive.length < 8 && spares.isNotEmpty && dead.isNotEmpty) {
+      final existing = {
+        for (final proxy in await database.customProxiesDao.query().get())
+          if (isHomeExitProxyName(proxy.name)) proxy.name: proxy,
+      };
+      final replaced = <String>[];
+      final saved = <CustomProxy>[];
+      for (final (index, name) in dead.indexed) {
+        if (index >= spares.length) {
+          break;
+        }
+        final slot = existing[name];
+        if (slot == null) {
+          continue;
+        }
+        saved.add(
+          slot.copyWith(
+            definition: {...spares[index].definition, 'name': name},
+          ),
+        );
+        replaced.add(name);
+      }
+      if (saved.isNotEmpty) {
+        await database.batch(
+          (b) => database.customProxiesDao.putAllWithBatch(b, saved),
+        );
+        final reloaded = await ref
+            .read(setupActionProvider.notifier)
+            .applyProfile(silence: true, force: true)
+            .timeout(const Duration(seconds: 30), onTimeout: () => false)
+            .catchError((_) => false);
+        if (reloaded) {
+          alive = {...alive, ...await probe(replaced)};
+        }
+      }
+    }
+    final fastest = alive.values.isEmpty
+        ? null
+        : alive.values.reduce((a, b) => a < b ? a : b);
+    return '家宽存活 ${alive.length}/$homeExitProxyCount'
+        '${fastest == null ? '' : '，最快 ${fastest}ms'}';
+  }
+
+  /// Probes each region group's members for their real exit and
+  /// selects a verified one: in-country WARP first (it plays
+  /// locked services), same-country home only when no WARP exit
+  /// verifies. Home slot names are only a hint:
+  /// refreshing reassigns volunteers across slots, so every home
+  /// slot is a candidate until one verifies in country.
   Future<List<String>> _verifyRegionExits(
     ({
       Map<String, String> routes,
@@ -583,67 +683,102 @@ class ProfilesAction extends _$ProfilesAction {
     Map<String, String> regionGroupNames,
   ) async {
     final summary = <String>[];
+    final allHomes = homeExitProxyNames(homeExitProxyCount);
     for (final entry in regionGroupNames.entries) {
       final region = entry.key;
       final group = entry.value;
-      final warpNames = [
-        for (final definition in plan.definitionsByRegion[region] ?? const [])
-          definition['name'] as String,
-      ];
-      final homeNames = (plan.homeNamesByRegion[region] ?? const [])
-          .take(3)
-          .toList();
-      Future<IpInfo?> exitOf(String name) async {
-        try {
-          final result = await lookupOutboundIp(
-            _core,
-            name,
-            timeout: const Duration(seconds: 15),
-          );
-          return parseOutboundIp(result);
-        } catch (_) {
-          return null;
-        }
-      }
-
-      String? picked;
-      IpInfo? pickedExit;
-      for (final names in [warpNames, homeNames]) {
-        final exits = await Future.wait([
-          for (final name in names) exitOf(name),
-        ]);
-        for (final (index, exit) in exits.indexed) {
-          if (exit != null && exit.countryCode.toUpperCase() == region) {
-            picked = names[index];
-            pickedExit = exit;
-            break;
-          }
-        }
-        if (picked != null) {
-          break;
-        }
-      }
-      // Nothing verified: prefer same-country home over an unverified
-      // WARP exit, per the user's fallback order.
-      picked ??= homeNames.firstOrNull ?? warpNames.firstOrNull;
-      if (picked == null) {
-        continue;
-      }
-      try {
-        await _core.api.selectProxy(group, picked);
-      } catch (_) {}
-      updateCurrentSelectedMap(group, picked);
       final domains = [
         for (final route in plan.routes.entries)
           if (route.value == region) route.key,
       ];
-      final exitText = pickedExit == null
-          ? '出口未验证'
-          : '出口 ${pickedExit.countryCode} ${pickedExit.ip}';
-      summary.add(
-        '${domains.isEmpty ? group : domains.join(', ')} → $picked（$exitText）',
+      final warpNames = [
+        for (final definition in plan.definitionsByRegion[region] ?? const [])
+          definition['name'] as String,
+      ];
+      final hinted = plan.homeNamesByRegion[region] ?? const [];
+      final homeNames = [
+        ...hinted,
+        for (final name in allHomes)
+          if (!hinted.contains(name)) name,
+      ];
+      Future<RegionExitCandidate> probe(String name, bool home) async {
+        try {
+          final result = await lookupOutboundIp(
+            _core,
+            name,
+            timeout: const Duration(seconds: 12),
+          );
+          final exit = parseOutboundIp(result);
+          return (
+            name: name,
+            country: exit?.countryCode,
+            ip: exit?.ip,
+            home: home,
+          );
+        } catch (_) {
+          return (name: name, country: null, ip: null, home: home);
+        }
+      }
+
+      final candidates = <RegionExitCandidate>[];
+      // Staggered batches: bursting every slot at once fails together.
+      Future<void> probeBatch(List<String> names, bool home) async {
+        for (var i = 0; i < names.length; i += 3) {
+          candidates.addAll(
+            await Future.wait([
+              for (final name in names.skip(i).take(3)) probe(name, home),
+            ]),
+          );
+          final picked = pickRegionExit(
+            candidates,
+            region,
+            residential: domains.isNotEmpty,
+          );
+          if (picked != null &&
+              !picked.home &&
+              picked.country?.toUpperCase() == region) {
+            return;
+          }
+        }
+      }
+
+      await probeBatch(warpNames, false);
+      var picked = pickRegionExit(
+        candidates,
+        region,
+        residential: domains.isNotEmpty,
       );
+      final warpWorks =
+          picked != null &&
+          !picked.home &&
+          picked.country?.toUpperCase() == region;
+      if (!warpWorks) {
+        await probeBatch(homeNames, true);
+        picked = pickRegionExit(
+          candidates,
+          region,
+          residential: domains.isNotEmpty,
+        );
+      }
+      if (picked == null) {
+        continue;
+      }
+      try {
+        await _core.api.selectProxy(group, picked.name);
+      } catch (_) {}
+      updateCurrentSelectedMap(group, picked.name);
+      final exitText = picked.ip == null
+          ? '出口未验证'
+          : '出口 ${picked.country} ${picked.ip} ${regionExitType(picked)}';
+      if (domains.isEmpty) {
+        summary.add('$group → ${picked.name}（$exitText）');
+      } else {
+        for (final domain in domains) {
+          summary.add('$domain → ${picked.name}（$exitText）');
+        }
+      }
     }
+    await preferences.saveRegionExitSummary(summary);
     return summary;
   }
 
@@ -673,11 +808,6 @@ class ProfilesAction extends _$ProfilesAction {
     return (aiRegionNodes: aiRegionNodes, plainNodes: plainNodes);
   }
 
-  Future<List<Map<String, dynamic>>> _fetchHomeExitDefinitions(
-    Future<String> Function(String url)? fetch,
-  ) async => [
-    for (final slot in await _fetchHomeExitSlots(fetch)) slot.definition,
-  ];
 
   Future<List<HomeExitSlot>> _fetchHomeExitSlots(
     Future<String> Function(String url)? fetch,
@@ -688,7 +818,7 @@ class ProfilesAction extends _$ProfilesAction {
             (await request.getTextResponseForUrl(url)).data ?? '';
     for (final source in homeExitSources) {
       try {
-        final definitions = homeExitSlots(await load(source));
+        final definitions = homeExitSlots(await load(source), count: 48);
         if (definitions.isNotEmpty) {
           return definitions;
         }
@@ -963,9 +1093,9 @@ class ProfilesAction extends _$ProfilesAction {
         warpCarrierDefinitions(teamDevice, prefix: teamWarpCarrierProxyPrefix),
       );
     }
-    if (definitions.isNotEmpty) {
-      return definitions;
-    }
+    // Team and free side by side: returning team-only left every
+    // WARP node dead when the team registration/ingress failed,
+    // while subscription nodes still worked.
     try {
       final cached = WarpDevice.fromJson(await preferences.getWarpDevice());
       if (cached != null && !cached.isStale) {
@@ -1044,7 +1174,11 @@ class ProfilesAction extends _$ProfilesAction {
         fetchedAt.add(const Duration(hours: 1)).isAfter(DateTime.now())) {
       return;
     }
-    await _saveHomeExitProxies(await _fetchHomeExitDefinitions(null));
+    final slots = await _fetchHomeExitSlots(null);
+    _homeCandidates = slots;
+    await _saveHomeExitProxies([
+      for (final slot in slots.take(homeExitProxyCount)) slot.definition,
+    ]);
     final current = ref.read(currentProfileProvider);
     if (current == null || current.type != ProfileType.custom) {
       return;
@@ -1055,9 +1189,14 @@ class ProfilesAction extends _$ProfilesAction {
       (group) => (group.proxies ?? const []).any(slotNames.contains),
     );
     if (usesHomeExit) {
-      ref
+      final reloaded = await ref
           .read(setupActionProvider.notifier)
-          .applyProfileDebounce(silence: true);
+          .applyProfile(silence: true, force: true)
+          .timeout(const Duration(seconds: 30), onTimeout: () => false)
+          .catchError((_) => false);
+      if (reloaded) {
+        await _verifyAndReplaceHomeSlots();
+      }
     }
   }
 

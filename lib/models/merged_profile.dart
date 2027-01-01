@@ -292,8 +292,8 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         type: GroupType.URLTest,
         proxies: homeProxyNames,
         url: defaultTestUrl,
-        interval: 300,
-        tolerance: 200,
+        interval: 180,
+        tolerance: 100,
         lazy: false,
         timeout: 30000,
       ),
@@ -321,7 +321,15 @@ MergedProfileTemplate? buildMergedProfileTemplate({
       ProxyGroup(
         id: snowflake.id,
         name: serviceNames[name]!,
-        type: GroupType.Selector,
+        // Fallback, not selector: a selector parked on a failed
+        // Smart group stays failed while a subscription group is
+        // alive at 132ms. Fallback revokes a dead pin and moves to
+        // the first alive member; manual picks still work.
+        type: GroupType.Fallback,
+        url: defaultTestUrl,
+        interval: 180,
+        timeout: 10000,
+        lazy: false,
         proxies: name == 'AI'
             ? [
                 ?aiRegionGroup,
@@ -334,11 +342,11 @@ MergedProfileTemplate? buildMergedProfileTemplate({
               ]
             : [
                 autoSelect,
+                ...groupNames,
                 ...regionGroups.values,
                 ?carrierGroup,
                 ?homeGroup,
                 nodeSelect,
-                ...groupNames,
               ],
         defaultSelected: name == 'AI'
             ? aiRegionGroup ?? autoSelect

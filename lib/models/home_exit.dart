@@ -91,7 +91,7 @@ List<Map<String, dynamic>> homeExitDefinitions(String csv) => [
 
 /// Slot definitions with each volunteer's country, for region-targeted
 /// carriers that must dial through a volunteer in one country.
-List<HomeExitSlot> homeExitSlots(String csv) {
+List<HomeExitSlot> homeExitSlots(String csv, {int count = homeExitProxyCount}) {
   final volunteers = <_Volunteer>[];
   for (final line in csv.split('\n')) {
     final volunteer = _volunteerOf(line.trim());
@@ -99,19 +99,18 @@ List<HomeExitSlot> homeExitSlots(String csv) {
       volunteers.add(volunteer);
     }
   }
+  volunteers.removeWhere((volunteer) => volunteer.publicVpn);
   volunteers.sort((a, b) {
-    final byPort = _portRank(a.port).compareTo(_portRank(b.port));
-    if (byPort != 0) {
-      return byPort;
-    }
-    if (a.publicVpn != b.publicVpn) {
-      return a.publicVpn ? 1 : -1;
-    }
     // Score is VPNGate's own liveness ranking; sorting by fewest
-    // sessions first picked stale volunteers nobody could handshake.
+    // sessions first picked stale volunteers nobody could handshake,
+    // and port-first buried high-score volunteers behind dead 443s.
     final byScore = b.score.compareTo(a.score);
     if (byScore != 0) {
       return byScore;
+    }
+    final byPort = _portRank(a.port).compareTo(_portRank(b.port));
+    if (byPort != 0) {
+      return byPort;
     }
     final bySessions = a.sessions.compareTo(b.sessions);
     if (bySessions != 0) {
@@ -139,7 +138,7 @@ List<HomeExitSlot> homeExitSlots(String csv) {
   ];
   final taken = <String, int>{};
   var progressed = true;
-  while (picked.length < homeExitProxyCount && progressed) {
+  while (picked.length < count && progressed) {
     progressed = false;
     for (final country in weighted) {
       final candidates = byCountry[country]!;
@@ -157,7 +156,7 @@ List<HomeExitSlot> homeExitSlots(String csv) {
       subnets.add(volunteer.subnet);
       picked.add(volunteer);
       progressed = true;
-      if (picked.length >= homeExitProxyCount) {
+      if (picked.length >= count) {
         break;
       }
     }
@@ -191,13 +190,13 @@ _Volunteer? _volunteerOf(String line) {
     return null;
   }
   final sessions = int.tryParse(fields[7].trim()) ?? 0;
-  if (sessions > 20) {
+  if (sessions > 12) {
     return null;
   }
   // VPNGate's ping is measured from its own servers; a volunteer
   // already slow there will not get faster through a second hop.
   final ping = int.tryParse(fields[3].trim());
-  if (ping != null && ping > 150) {
+  if (ping != null && ping > 120) {
     return null;
   }
   final String config;

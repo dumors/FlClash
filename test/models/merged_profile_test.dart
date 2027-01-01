@@ -46,7 +46,10 @@ void main() {
         'AI': '自动选择',
         'Streaming': '自动选择',
       });
-      expect(groups['YouTube']!.proxies, ['自动选择', '节点选择', 'PANEL', 'muse']);
+      // Fallback: a dead Smart pin is revoked for the first alive
+      // subscription group instead of staying failed.
+      expect(groups['YouTube']!.type, GroupType.Fallback);
+      expect(groups['YouTube']!.proxies, ['自动选择', 'PANEL', 'muse', '节点选择']);
     });
 
     test('prefixes nodes per subscription and routes MATCH to node select', () {
@@ -112,8 +115,8 @@ void main() {
       ]);
       expect(groups['家宽出口']!.type, GroupType.URLTest);
       expect(groups['家宽出口']!.proxies, ['家宽 1', '家宽 2']);
-      expect(groups['家宽出口']!.interval, 300);
-      expect(groups['家宽出口']!.tolerance, 200);
+      expect(groups['家宽出口']!.interval, 180);
+      expect(groups['家宽出口']!.tolerance, 100);
       expect(groups['家宽出口']!.lazy, isFalse);
       expect(groups['家宽出口']!.timeout, 30000);
       expect(groups['AI 地区优选']!.type, GroupType.Smart);
@@ -237,6 +240,57 @@ void main() {
         'example.com': 'JP',
       });
       expect(effectiveDomainRegionRoutes(''), isEmpty);
+      // Playback hosts follow the page domain to Singapore.
+      final expanded = expandedDomainRegionRoutes({'mewatch.sg': 'SG'});
+      expect(expanded['ott.kaltura.com'], 'SG');
+      expect(expanded['cdnapisec.kaltura.com'], 'SG');
+      expect(expanded['k-toggle.akamaized.net'], 'SG');
+      expect(expanded['mediacorp.com'], 'SG');
+    });
+
+    test('locked domain prefers verified in-country WARP, home fallback', () {
+      const warpSg = (
+        name: 'WARP·新加坡 1',
+        country: 'SG',
+        ip: '104.28.163.28',
+        home: false,
+      );
+      const homeSg = (
+        name: '家宽 7',
+        country: 'SG',
+        ip: '118.200.1.2',
+        home: true,
+      );
+      const homeJp = (
+        name: '家宽 2',
+        country: 'JP',
+        ip: '60.120.1.2',
+        home: true,
+      );
+      expect(isCloudflareExitIp('104.28.163.28'), isTrue);
+      expect(isCloudflareExitIp('118.200.1.2'), isFalse);
+      // mewatch plays through the official WARP client, so a
+      // verified Singapore WARP wins; home is the fallback.
+      expect(
+        pickRegionExit([warpSg, homeJp, homeSg], 'SG', residential: true)?.name,
+        'WARP·新加坡 1',
+      );
+      expect(
+        pickRegionExit([homeJp, homeSg], 'SG', residential: true)?.name,
+        '家宽 7',
+      );
+      // No verified home: WARP stays as fallback, not nothing.
+      expect(
+        pickRegionExit([warpSg, homeJp], 'SG', residential: true)?.name,
+        'WARP·新加坡 1',
+      );
+      // Gemini-style region pick: WARP first for speed.
+      expect(
+        pickRegionExit([homeSg, warpSg], 'SG', residential: false)?.name,
+        'WARP·新加坡 1',
+      );
+      expect(regionExitType(warpSg), 'WARP 机房');
+      expect(regionExitType(homeSg), '家宽住宅');
     });
 
     test('without plain region nodes gemini takes the home exits too', () {

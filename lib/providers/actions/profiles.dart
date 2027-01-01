@@ -14,32 +14,119 @@ class ProfilesAction extends _$ProfilesAction {
 
   Future<List<CustomProxy>> _allCustomProxies() => host.client.customProxies();
 
+  /// Slot proxies land confirmed, not optimistic: the merged profile
+  /// written next names them, and an unconfirmed replace racing that
+  /// write is how a group ends up naming a proxy the host never kept.
   Future<void> _replaceSlotProxies(
     List<CustomProxy> saved,
     bool Function(String name) isSlot,
   ) async {
     final all = await _allCustomProxies();
-    ref.read(customProxiesProvider.notifier).setAll([
-      for (final proxy in all)
-        if (!isSlot(proxy.name)) proxy,
-      ...saved,
-    ]);
+    final savedNames = {for (final proxy in saved) proxy.name};
+    final settled = await host.cache.settle(
+      HostApi.proxiesReplace(
+        rows: [
+          // By name, not by slot kind: replacing dead slots alone
+          // must not delete the live slots beside them.
+          for (final proxy in all)
+            if (!savedNames.contains(proxy.name)) customProxyRow(proxy),
+          ...saved.map(customProxyRow),
+        ],
+      ),
+    );
+    if (settled == false) {
+      throw MessageException(currentAppLocalizations.databaseWriteFailedTip);
+    }
   }
 
-  Future<void> _setGroups(int profileId, List<ProxyGroup> groups) async {
-    final existing = await host.client.proxyGroups(profileId);
-    final notifier = ref.read(proxyGroupsProvider(profileId).notifier);
-    if (existing.isNotEmpty) {
-      notifier.delAll([for (final group in existing) group.id]);
-    }
-    for (final group in groups) {
-      await notifier.put(group);
+  /// Every name a group, rule or dialer points at must exist in what
+  /// is about to be saved. The host refuses a profile naming a
+  /// missing member, and that refusal must surface before anything
+  /// claims the merge applied.
+  void _validateMergedReferences(
+    MergedProfileTemplate template,
+    Set<String> proxyNames,
+    Map<int, String> dialers,
+  ) {
+    final groupNames = {for (final group in template.groups) group.name};
+    final known = {...groupNames, ...proxyNames, 'DIRECT', 'REJECT'};
+    final missing = <String>{
+      for (final group in template.groups) ...[
+        for (final member in group.proxies ?? const <String>[])
+          if (!known.contains(member)) member,
+        for (final provider in group.use ?? const <String>[])
+          if (!template.memberLabels.contains(provider)) provider,
+        if ((group.proxies ?? const []).isEmpty &&
+            (group.use ?? const []).isEmpty)
+          group.name,
+      ],
+      for (final rule in template.rules)
+        if (rule.ruleTarget case final target? when !known.contains(target))
+          target,
+      for (final target in dialers.values)
+        if (!known.contains(target)) target,
+    };
+    if (missing.isNotEmpty) {
+      throw MessageException('合并配置引用了不存在的节点：${missing.join('、')}');
     }
   }
 
-  void _setDialers(int profileId, Map<int, String> dialers) {
-    final notifier = ref.read(proxyDialersProvider(profileId).notifier);
-    dialers.forEach(notifier.set);
+  /// Groups, rules and the profile's own proxies in one host write.
+  /// Writing groups one by one lets the host rebuild the profile
+  /// after each, refusing forward references (节点选择 naming
+  /// 自动选择 before it exists) and leaving a one-group profile;
+  /// custom proxies the profile uses must also be listed in
+  /// profile-proxies or the made profile excludes them.
+  Future<void> _writeMergedProfile({
+    required Profile profile,
+    required MergedProfileTemplate template,
+    required List<CustomProxy> proxies,
+    required Map<int, String> dialers,
+    required Map<String, String> selectedMap,
+  }) async {
+    _validateMergedReferences(template, {
+      for (final proxy in proxies) proxy.name,
+    }, dialers);
+    final profiles = ref.read(profilesProvider.notifier);
+    await profiles.save(profile.copyWith(selectedMap: selectedMap));
+    final skipped = await profiles.import(
+      profile.id,
+      overrides: importedOverridesRow(
+        template.overrides.copyWith(
+          profileProxies: [for (final proxy in proxies) proxy.id],
+        ),
+        bringsRouting: true,
+      ),
+      outboundNames: const {},
+      ruleSetNames: const {},
+      groups: template.groups,
+      rules: template.rules,
+      subscriptions: const [],
+      ruleSets: const [],
+      proxies: const [],
+    );
+    if (skipped.isNotEmpty) {
+      throw MessageException('合并配置有引用无法保存：${skipped.join('、')}');
+    }
+    // The import clears dialers; set them confirmed, in order.
+    for (final entry in dialers.entries) {
+      final settled = await host.cache.settle(
+        HostApi.dialersSet(
+          profile: profile.id,
+          proxy: entry.key,
+          target: entry.value,
+        ),
+      );
+      if (settled == false) {
+        throw MessageException(currentAppLocalizations.databaseWriteFailedTip);
+      }
+    }
+    final savedGroups = await host.client.proxyGroups(profile.id);
+    if (savedGroups.length != template.groups.length) {
+      throw MessageException(
+        '合并配置分组没有完整保存（${savedGroups.length}/${template.groups.length}）',
+      );
+    }
   }
 
   Future<bool> _reload() => ref
@@ -50,11 +137,22 @@ class ProfilesAction extends _$ProfilesAction {
 
   Future<Map<String, int>> _probeDelays(List<String> names) async {
     final alive = <String, int>{};
+    final deadline = DateTime.now().add(const Duration(seconds: 25));
     for (var i = 0; i < names.length; i += 3) {
+      if (!ref.mounted || DateTime.now().isAfter(deadline)) {
+        return alive;
+      }
       final batch = names.skip(i).take(3).toList();
-      await ref.read(proxiesActionProvider.notifier).delayTest([
-        for (final name in batch) Proxy(name: name, type: 'Selector'),
-      ]);
+      await ref
+          .read(proxiesActionProvider.notifier)
+          .delayTest([
+            for (final name in batch) Proxy(name: name, type: 'Selector'),
+          ])
+          .timeout(const Duration(seconds: 25), onTimeout: () {})
+          .catchError((_) {});
+      if (!ref.mounted) {
+        return alive;
+      }
       final delays = ref.read(delayDataSourceProvider)[defaultTestUrl] ?? {};
       for (final name in batch) {
         final value = delays[name] ?? 0;
@@ -253,9 +351,9 @@ class ProfilesAction extends _$ProfilesAction {
     final homeProxies = definitions.isEmpty
         ? const <CustomProxy>[]
         : await _saveHomeExitProxies(definitions);
-    if (carrierDefinitions.isNotEmpty) {
-      await _saveWarpCarrierProxies(carrierDefinitions);
-    }
+    final carrierProxies = carrierDefinitions.isEmpty
+        ? const <CustomProxy>[]
+        : await _saveWarpCarrierProxies(carrierDefinitions);
     final regionProxies = regionDefinitions.isEmpty
         ? const <CustomProxy>[]
         : await _saveSlotProxies(
@@ -263,28 +361,26 @@ class ProfilesAction extends _$ProfilesAction {
             isWarpRegionProxyName,
             refreshedWarpCarrierProxies,
           );
-    final profile = Profile.custom(label: label).copyWith(
-      overrides: template.overrides,
-      selectedMap: template.selectedMap,
-    );
-    // Groups and rules reference the profile row, so it lands first; the
-    // optimistic put alone would race their writes and fail the foreign key.
-    await ref.read(profilesProvider.notifier).save(profile);
+    final profile = Profile.custom(label: label);
     // The writes land before the profile becomes current: applying reads
     // the groups back from the database, and a merge that never becomes
     // current leaves the previous merged profile serving its old groups.
-    await _setGroups(profile.id, template.groups);
-    ref.read(profileRulesProvider(profile.id).notifier).setAll(template.rules);
-    _setDialers(profile.id, {
-      for (final proxy in homeProxies)
-        proxy.id:
-            template.carrierGroupName ??
-            template.frontGroupName ??
-            template.autoSelectGroupName,
-      for (final proxy in regionProxies)
-        if (plan.homeByProxyName[proxy.name] != null)
-          proxy.id: plan.homeByProxyName[proxy.name]!,
-    });
+    await _writeMergedProfile(
+      profile: profile,
+      template: template,
+      proxies: [...homeProxies, ...carrierProxies, ...regionProxies],
+      dialers: {
+        for (final proxy in homeProxies)
+          proxy.id:
+              template.carrierGroupName ??
+              template.frontGroupName ??
+              template.autoSelectGroupName,
+        for (final proxy in regionProxies)
+          if (plan.homeByProxyName[proxy.name] != null)
+            proxy.id: plan.homeByProxyName[proxy.name]!,
+      },
+      selectedMap: template.selectedMap,
+    );
     ref.read(currentProfileIdProvider.notifier).value = profile.id;
     return profile.id;
   }
@@ -355,9 +451,9 @@ class ProfilesAction extends _$ProfilesAction {
       return false;
     }
     final homeProxies = await _saveHomeExitProxies(definitions);
-    if (carrierDefinitions.isNotEmpty) {
-      await _saveWarpCarrierProxies(carrierDefinitions);
-    }
+    final carrierProxies = carrierDefinitions.isEmpty
+        ? const <CustomProxy>[]
+        : await _saveWarpCarrierProxies(carrierDefinitions);
     final regionProxies = regionDefinitions.isEmpty
         ? const <CustomProxy>[]
         : await _saveSlotProxies(
@@ -375,26 +471,22 @@ class ProfilesAction extends _$ProfilesAction {
         if (members[entry.key]?.contains(entry.value) ?? false)
           entry.key: entry.value,
     };
-    await ref
-        .read(profilesProvider.notifier)
-        .put(
-          current.copyWith(
-            overrides: template.overrides,
-            selectedMap: selectedMap,
-          ),
-        );
-    await _setGroups(current.id, template.groups);
-    ref.read(profileRulesProvider(current.id).notifier).setAll(template.rules);
-    _setDialers(current.id, {
-      for (final proxy in homeProxies)
-        proxy.id:
-            template.carrierGroupName ??
-            template.frontGroupName ??
-            template.autoSelectGroupName,
-      for (final proxy in regionProxies)
-        if (plan.homeByProxyName[proxy.name] != null)
-          proxy.id: plan.homeByProxyName[proxy.name]!,
-    });
+    await _writeMergedProfile(
+      profile: current,
+      template: template,
+      proxies: [...homeProxies, ...carrierProxies, ...regionProxies],
+      dialers: {
+        for (final proxy in homeProxies)
+          proxy.id:
+              template.carrierGroupName ??
+              template.frontGroupName ??
+              template.autoSelectGroupName,
+        for (final proxy in regionProxies)
+          if (plan.homeByProxyName[proxy.name] != null)
+            proxy.id: plan.homeByProxyName[proxy.name]!,
+      },
+      selectedMap: selectedMap,
+    );
     // Domain region rules only run in rule mode; global bypasses them.
     if (ref.read(patchClashConfigProvider).mode == Mode.global) {
       ref.read(commonActionProvider.notifier).changeMode(Mode.rule);
@@ -416,25 +508,48 @@ class ProfilesAction extends _$ProfilesAction {
   }
 
   /// Merged profiles built before domain region routing carry no such
-  /// rules; regenerate once so they work without deleting and
-  /// re-merging. No-op when the rules already match the saved list.
+  /// rules, and ones written by the broken one-by-one group writes
+  /// hold a single group naming members that never landed; either
+  /// regenerates once so it works without deleting and re-merging.
   Future<void> migrateDomainRegionRoutes() async {
     final current = ref.read(currentProfileProvider);
-    if (current == null || current.type != ProfileType.custom) {
+    if (current == null ||
+        current.type != ProfileType.custom ||
+        current.overrides.proxyProviders.length < 2) {
       return;
     }
+    final groups = await host.client.proxyGroups(current.id);
+    final groupNames = {for (final group in groups) group.name};
+    final proxyNames = {
+      for (final proxy in await _allCustomProxies()) proxy.name,
+    };
+    final known = {...groupNames, ...proxyNames, 'DIRECT', 'REJECT'};
+    final broken =
+        groups.length < 5 ||
+        groups.any(
+          (group) => (group.proxies ?? const <String>[]).any(
+            (member) => !known.contains(member),
+          ),
+        ) ||
+        (current.overrides.profileProxies.isEmpty &&
+            groups.any(
+              (group) => (group.proxies ?? const <String>[]).any(
+                (member) =>
+                    isHomeExitProxyName(member) ||
+                    isWarpCarrierProxyName(member) ||
+                    isWarpRegionProxyName(member),
+              ),
+            ));
     final routes = effectiveDomainRegionRoutes(
       await preferences.getDomainRegionRoutes(),
     );
-    if (routes.isEmpty) {
-      return;
-    }
-    final rules = await ref.read(profileRulesProvider(current.id).future);
+    final rules = await host.client.profileRules(current.id);
     final present = {
       for (final rule in rules)
         if (rule.ruleAction == RuleAction.DOMAIN_SUFFIX) rule.content,
     };
-    if (expandedDomainRegionRoutes(routes).keys.every(present.contains)) {
+    if (!broken &&
+        expandedDomainRegionRoutes(routes).keys.every(present.contains)) {
       return;
     }
     await applyWarpExitRegion(await preferences.getWarpExitRegion());

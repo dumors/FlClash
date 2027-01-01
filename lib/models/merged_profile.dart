@@ -230,6 +230,9 @@ MergedProfileTemplate? buildMergedProfileTemplate({
   final carrierGroup = homeProxyNames.isNotEmpty && warpCarrierNames.isNotEmpty
       ? freeName(warpCarrierGroupName)
       : null;
+  final warpExitGroup = warpCarrierNames.isEmpty
+      ? null
+      : freeName(warpExitGroupName);
   final regionNamesByRegion = <String, List<String>>{
     ...warpRegionNamesByRegion,
     if (warpExitRegion != null && warpRegionNames.isNotEmpty)
@@ -274,6 +277,18 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         lazy: false,
         // A cold auto-select probe (DNS, dial, TLS) can pass 5s and be
         // marked dead, handing the race to a slow WARP by default.
+        timeout: 10000,
+      ),
+    if (warpExitGroup != null)
+      ProxyGroup(
+        id: snowflake.id,
+        name: warpExitGroup,
+        type: GroupType.URLTest,
+        proxies: warpCarrierNames,
+        url: defaultTestUrl,
+        interval: 1800,
+        tolerance: 300,
+        lazy: false,
         timeout: 10000,
       ),
     if (aiRegionGroup != null)
@@ -341,6 +356,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
                 ...groupNames,
               ]
             : [
+                ?warpExitGroup,
                 autoSelect,
                 ...groupNames,
                 ...regionGroups.values,
@@ -350,7 +366,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
               ],
         defaultSelected: name == 'AI'
             ? aiRegionGroup ?? autoSelect
-            : autoSelect,
+            : warpExitGroup ?? autoSelect,
       ),
     for (final (index, label) in memberLabels.indexed)
       ProxyGroup(
@@ -389,7 +405,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
       for (final entry in serviceNames.entries)
         entry.value: entry.key == 'AI'
             ? aiRegionGroup ?? autoSelect
-            : autoSelect,
+            : warpExitGroup ?? autoSelect,
       for (final entry in regionGroups.entries)
         entry.value:
             regionNamesByRegion[entry.key]!.firstOrNull ??

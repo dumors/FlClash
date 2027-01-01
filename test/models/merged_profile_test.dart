@@ -537,6 +537,10 @@ void main() {
           reason: service,
         );
       }
+      expect(groups['YouTube']!.proxies!.first, 'WARP 出口');
+      expect(groups['Streaming']!.proxies!.first, 'WARP 出口');
+      expect(groups['WARP 出口']!.proxies, ['团队 WARP H3 1']);
+      expect(template.selectedMap['YouTube'], 'WARP 出口');
       expect(groups.keys, isNot(contains('AI 地区优选')));
       expect(template.selectedMap['AI'], '自动选择');
       expect(template.selectedMap['GLOBAL'], '节点选择');

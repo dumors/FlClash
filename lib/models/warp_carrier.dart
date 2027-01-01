@@ -8,6 +8,7 @@ import 'clash_config.dart';
 /// Cloudflare, then OpenVPN to the volunteer, so the front transport
 /// no longer depends on a subscription node dialing arbitrary TCP.
 const warpCarrierGroupName = 'WARP 前置';
+const warpExitGroupName = 'WARP 出口';
 const warpCarrierProxyPrefix = 'WARP ';
 const teamWarpCarrierProxyPrefix = '团队 WARP ';
 const freeWarpCarrierProxyPrefix = '免费 WARP ';
@@ -704,6 +705,7 @@ List<Map<String, dynamic>> warpMasqueDefinitions(
     if (device.ipv6.isNotEmpty)
       'ipv6': device.ipv6.contains('/') ? device.ipv6 : '${device.ipv6}/128',
     'congestion-controller': 'bbr',
+    'cwnd': 64,
     'ip-stack': {'congestion-controller': 'bbr'},
     'handshake-timeout': 5,
     'mtu': 1280,
@@ -1118,6 +1120,7 @@ List<Map<String, dynamic>> warpTeamMasqueDefinitions(WarpMasqueDevice device) {
     if (device.ipv6.isNotEmpty)
       'ipv6': device.ipv6.contains('/') ? device.ipv6 : '${device.ipv6}/128',
     'congestion-controller': 'bbr',
+    'cwnd': 64,
     'ip-stack': {'congestion-controller': 'bbr'},
     'handshake-timeout': 5,
     'mtu': 1280,

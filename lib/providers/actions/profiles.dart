@@ -468,7 +468,12 @@ class ProfilesAction extends _$ProfilesAction {
     final selectedMap = {
       ...template.selectedMap,
       for (final entry in current.selectedMap.entries)
-        if (members[entry.key]?.contains(entry.value) ?? false)
+        if ((members[entry.key]?.contains(entry.value) ?? false) &&
+            // Streaming defaults moved to the WARP exit; an old
+            // auto-select pin there is the template default, not a
+            // choice worth keeping over it.
+            !((entry.key == 'YouTube' || entry.key == 'Streaming') &&
+                entry.value == template.autoSelectGroupName))
           entry.key: entry.value,
     };
     await _writeMergedProfile(
@@ -548,7 +553,11 @@ class ProfilesAction extends _$ProfilesAction {
       for (final rule in rules)
         if (rule.ruleAction == RuleAction.DOMAIN_SUFFIX) rule.content,
     };
+    final missingWarpExit =
+        proxyNames.any(isWarpCarrierProxyName) &&
+        !groupNames.contains(warpExitGroupName);
     if (!broken &&
+        !missingWarpExit &&
         expandedDomainRegionRoutes(routes).keys.every(present.contains)) {
       return;
     }

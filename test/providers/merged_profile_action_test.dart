@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/riverpod.dart';
 
 import '../helpers/app_paths.dart';
-import '../helpers/database.dart';
+import '../drift/test_database.dart';
 import '../helpers/preferences.dart';
 import '../helpers/test_profiles.dart';
 
@@ -304,7 +304,10 @@ proxies:
       warpHttp: warpHttp,
     );
     expect(id, isNotNull);
-    action.setSelection(id!, 'YouTube', 'WARP 前置');
+    final mergedProfile = container.read(profilesProvider).getProfile(id!);
+    await action.updateProfile(
+      mergedProfile!.copyWith(selectedMap: {'YouTube': 'WARP 前置'}),
+    );
 
     final applied = await action.applyWarpExitRegion(
       'JP',

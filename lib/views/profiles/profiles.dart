@@ -598,16 +598,18 @@ class ProfileItem extends ConsumerWidget {
             spacing: 8,
             children: [
               if (merged.length >= 2)
-                TonalChip(
-                  label: context.appLocalizations.regionExit,
-                  color: context.colorScheme.primary.opacity15,
-                  foregroundColor: context.colorScheme.primary,
-                  onPressed: () {
+                GestureDetector(
+                  onTap: () {
                     BaseNavigator.push(
                       context,
                       RegionExitView(profileId: profile.id),
                     );
                   },
+                  child: TonalChip(
+                    label: context.appLocalizations.regionExit,
+                    color: context.colorScheme.primary.opacity15,
+                    foregroundColor: context.colorScheme.primary,
+                  ),
                 ),
               if (profile.type == ProfileType.custom)
                 _GroupsCountChip(profileId: profile.id)

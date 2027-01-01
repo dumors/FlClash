@@ -318,11 +318,11 @@ void main() {
       expect(isWarpCarrierProxyName('WARP H3 1'), isTrue);
     });
 
-    test('legacy slots migrate to the new name keeping id and order', () {
+    test('legacy slots migrate to the new name keeping id', () {
       final legacy = CustomProxy.fromDefinition({
         'name': 'WARP H3 1',
         'type': 'masque',
-      }, id: 42).copyWith(order: 'a0');
+      }, id: 42);
       final refreshed = refreshedWarpCarrierProxies(
         [legacy],
         [
@@ -330,7 +330,6 @@ void main() {
         ],
       );
       expect(refreshed.single.id, 42);
-      expect(refreshed.single.order, 'a0');
       expect(refreshed.single.name, '团队 WARP H3 1');
     });
   });

@@ -320,9 +320,12 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         type: GroupType.URLTest,
         proxies: homeProxyNames,
         url: defaultTestUrl,
-        interval: 900,
+        interval: 300,
         tolerance: 100,
         lazy: true,
+        // One failed dial retests the group instead of parking
+        // Copilot on a dead slot until the next round.
+        maxFailedTimes: 1,
         timeout: 30000,
       ),
     for (final entry in regionGroups.entries)
@@ -355,7 +358,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         // the first alive member; manual picks still work.
         type: GroupType.Fallback,
         url: defaultTestUrl,
-        interval: 900,
+        interval: 1800,
         timeout: 10000,
         lazy: true,
         proxies: name == 'AI'
@@ -448,7 +451,7 @@ ProxyGroup _frontGroup(String name, List<String> memberLabels) {
     type: GroupType.URLTest,
     use: memberLabels,
     url: defaultTestUrl,
-    interval: 300,
+    interval: 900,
     tolerance: 100,
     lazy: true,
     timeout: 10000,
@@ -469,10 +472,15 @@ ProxyGroup _smartGroup(
     type: GroupType.Smart,
     use: memberLabels,
     url: defaultTestUrl,
-    interval: 600,
+    // A round probes every subscription node and downloads through
+    // the fastest few; at 600s that visibly stalls playback and the
+    // fresh scores move sites mid-stream. Half an hour, lazy, keeps
+    // the learned per-site node through a viewing session.
+    interval: 1800,
     tolerance: 50,
+    lazy: true,
     bandwidthUrl: 'https://cachefly.cachefly.net/10mb.test',
-    bandwidthCandidates: 3,
+    bandwidthCandidates: 2,
     filter: filter,
     excludeFilter: exclude ?? _junkFilter,
   );

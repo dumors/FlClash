@@ -78,6 +78,8 @@ class _Volunteer {
   String get subnet => ip.split('.').take(3).join('.');
 
   int get port => definition['port'] as int;
+
+  int get tier => ping <= 120 && sessions <= 12 ? 0 : 1;
 }
 
 /// VPNGate CSV as slot-named OpenVPN definitions, best first: countries
@@ -101,6 +103,12 @@ List<HomeExitSlot> homeExitSlots(String csv, {int count = homeExitProxyCount}) {
   }
   volunteers.removeWhere((volunteer) => volunteer.publicVpn);
   volunteers.sort((a, b) {
+    // Strict volunteers first, relaxed ones only fill slots the
+    // strict pool cannot: a short list once left five slots total.
+    final byTier = a.tier.compareTo(b.tier);
+    if (byTier != 0) {
+      return byTier;
+    }
     // Score is VPNGate's own liveness ranking; sorting by fewest
     // sessions first picked stale volunteers nobody could handshake,
     // and port-first buried high-score volunteers behind dead 443s.
@@ -190,13 +198,15 @@ _Volunteer? _volunteerOf(String line) {
     return null;
   }
   final sessions = int.tryParse(fields[7].trim()) ?? 0;
-  if (sessions > 12) {
+  if (sessions > 30) {
     return null;
   }
   // VPNGate's ping is measured from its own servers; a volunteer
   // already slow there will not get faster through a second hop.
+  // Slow or busy volunteers are tier 1 (see _Volunteer.tier), kept
+  // only so the slot list can still fill.
   final ping = int.tryParse(fields[3].trim());
-  if (ping != null && ping > 120) {
+  if (ping != null && ping > 300) {
     return null;
   }
   final String config;
@@ -324,6 +334,10 @@ List<CustomProxy> refreshedHomeExitProxies(
         if (byName[name] case final slot?)
           slot.copyWith(definition: {...fresh.current, 'name': name})
         else
-          CustomProxy.fromDefinition({...fresh.current, 'name': name}),
+          CustomProxy.fromDefinition({...fresh.current, 'name': name})
+      // A short fresh list must not shrink the group: keep the
+      // existing slot until a later refresh can replace it.
+      else
+        ?byName[name],
   ];
 }

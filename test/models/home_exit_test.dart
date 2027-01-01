@@ -249,15 +249,28 @@ void main() {
     });
   });
 
-  test('loaded and high-ping volunteers are excluded', () {
+  test('loaded and high-ping volunteers fill only after strict ones', () {
     final csv = [
-      _row(ip: '203.0.113.1', sessions: 21),
-      _row(ip: '192.0.2.1', ping: 200),
-      _row(ip: '198.51.100.1'),
+      _row(
+        ip: '203.0.113.1',
+        sessions: 21,
+        config: _config(remote: '203.0.113.1 443'),
+      ),
+      _row(
+        ip: '192.0.2.1',
+        ping: 200,
+        config: _config(remote: '192.0.2.1 443'),
+      ),
+      _row(
+        ip: '198.51.100.1',
+        config: _config(remote: '198.51.100.1 443'),
+      ),
     ].join('\n');
+    // Strict volunteer first; relaxed ones still fill slots so the
+    // group does not shrink to a handful when the pool is thin.
     expect(
       [for (final d in homeExitDefinitions(csv)) d['server']],
-      ['203.0.113.10'],
+      ['198.51.100.1', '192.0.2.1', '203.0.113.1'],
     );
   });
 

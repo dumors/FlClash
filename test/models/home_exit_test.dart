@@ -130,7 +130,7 @@ void main() {
       );
     });
 
-    test('prefers port 443, then 992, over score within a country', () {
+    test('score ranks first, port breaks score ties within a country', () {
       final csv = [
         _row(
           ip: '203.0.113.1',
@@ -151,7 +151,7 @@ void main() {
 
       expect(
         [for (final d in homeExitDefinitions(csv)) d['port']],
-        [443, 992, 1194],
+        [1194, 992, 443],
       );
     });
 
@@ -174,7 +174,7 @@ void main() {
       expect(homeExitDefinitions(csv).first['server'], '192.0.2.1');
     });
 
-    test('public-vpn hosts rank last and ping breaks remaining ties', () {
+    test('public-vpn hosts are excluded and score ranks the rest', () {
       final csv = [
         _row(
           host: 'public-vpn-1',
@@ -198,11 +198,11 @@ void main() {
 
       expect(
         [for (final d in homeExitDefinitions(csv)) d['server']],
-        ['198.51.100.1', '192.0.2.1', '203.0.113.1'],
+        ['198.51.100.1', '192.0.2.1'],
       );
     });
 
-    test('higher scored volunteers rank first', () {
+    test('strict volunteers rank before relaxed higher scored ones', () {
       final csv = [
         _row(
           ip: '203.0.113.1',
@@ -218,7 +218,7 @@ void main() {
         ),
       ].join('\n');
 
-      expect(homeExitDefinitions(csv).first['server'], '203.0.113.1');
+      expect(homeExitDefinitions(csv).first['server'], '192.0.2.1');
     });
 
     test('caps the slots', () {

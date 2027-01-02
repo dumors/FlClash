@@ -5,6 +5,7 @@ class CommonAction extends _$CommonAction {
   CoreController get _core => ref.read(coreHandlerProvider);
   StreamSubscription<TrafficSample>? _trafficSubscription;
   var _trafficFeed = TrafficFeed.off;
+  final _burstCollapse = BurstCollapseDetector();
 
   @override
   void build() {
@@ -62,6 +63,15 @@ class CommonAction extends _$CommonAction {
               up: sample.totalUp,
               down: sample.totalDown,
             );
+            if (_burstCollapse.add(sample.down) case final line?) {
+              final groups = ref.read(groupsProvider);
+              String locked(String name) =>
+                  groups.getGroup(name)?.realNow ?? '-';
+              commonPrint.log(
+                '$line auto=${locked('自动选择')} '
+                'youtube=${locked('YouTube')}',
+              );
+            }
           },
           onError: (Object error) => commonPrint.log(
             'traffic feed error: ${compactError(error)}',

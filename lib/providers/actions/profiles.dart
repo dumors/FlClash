@@ -12,6 +12,8 @@ class ProfilesAction extends _$ProfilesAction {
   /// after a real handshake check instead of waiting an hour.
   List<HomeExitSlot> _homeCandidates = const [];
 
+  bool _migrating = false;
+
   Future<List<CustomProxy>> _allCustomProxies() => host.client.customProxies();
 
   /// Slot proxies land confirmed, not optimistic: the merged profile
@@ -517,6 +519,18 @@ class ProfilesAction extends _$ProfilesAction {
   /// hold a single group naming members that never landed; either
   /// regenerates once so it works without deleting and re-merging.
   Future<void> migrateDomainRegionRoutes() async {
+    if (_migrating) {
+      return;
+    }
+    _migrating = true;
+    try {
+      await _migrateDomainRegionRoutes();
+    } finally {
+      _migrating = false;
+    }
+  }
+
+  Future<void> _migrateDomainRegionRoutes() async {
     final current = ref.read(currentProfileProvider);
     if (current == null ||
         current.type != ProfileType.custom ||
@@ -562,18 +576,35 @@ class ProfilesAction extends _$ProfilesAction {
     final staleStreaming = groups.any(
       (group) =>
           (group.name == 'YouTube' || group.name == 'Streaming') &&
-          (group.proxies?.firstOrNull == warpExitGroupName) ||
+              (group.proxies?.firstOrNull == warpExitGroupName) ||
           (group.name == warpExitGroupName &&
               (group.proxies ?? const <String>[]).any(
                 (member) => member.contains(' H2 '),
               )),
     );
+    // A route whose region group was never built (no carrier, no
+    // volunteer in that country) writes no rule, so demanding its
+    // rule here regenerated, reloaded and re-probed on every visit
+    // to the profiles page. Only a built group missing its rule is
+    // stale; the route lands when a group exists to carry it.
+    final missingRoute = expandedDomainRegionRoutes(routes).entries.any(
+      (entry) =>
+          groupNames.contains(warpRegionGroupName(entry.value)) &&
+          !present.contains(entry.key),
+    );
+    final staleCadence = mergedProfileNeedsStickyGroups(groups);
     if (!broken &&
         !missingWarpExit &&
         !staleStreaming &&
-        expandedDomainRegionRoutes(routes).keys.every(present.contains)) {
+        !missingRoute &&
+        !staleCadence) {
       return;
     }
+    commonPrint.log(
+      'merged profile regenerating: broken=$broken '
+      'missingWarpExit=$missingWarpExit staleStreaming=$staleStreaming '
+      'missingRoute=$missingRoute staleCadence=$staleCadence',
+    );
     await applyWarpExitRegion(await preferences.getWarpExitRegion());
   }
 
@@ -1178,9 +1209,17 @@ class ProfilesAction extends _$ProfilesAction {
     }
     final slots = await _fetchHomeExitSlots(null);
     _homeCandidates = slots;
-    await _saveHomeExitProxies([
+    final saved = await _saveHomeExitProxies([
       for (final slot in slots.take(homeExitProxyCount)) slot.definition,
     ]);
+    String endpoint(CustomProxy proxy) =>
+        '${proxy.definition['server']}:${proxy.definition['port']}';
+    final before = {for (final proxy in existing) proxy.name: endpoint(proxy)};
+    if (saved.every((proxy) => before[proxy.name] == endpoint(proxy))) {
+      commonPrint.log('home exit refresh: slots unchanged, core kept');
+      return;
+    }
+    commonPrint.log('home exit refresh: slots changed, reloading core');
     final current = ref.read(currentProfileProvider);
     if (current == null || current.type != ProfileType.custom) {
       return;

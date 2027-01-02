@@ -27,7 +27,14 @@ void main() {
       ]);
       expect(groups['自动选择']!.type, GroupType.Smart);
       expect(groups['自动选择']!.bandwidthUrl, isNotEmpty);
-      expect(groups['自动选择']!.bandwidthCandidates, 3);
+      expect(groups['自动选择']!.bandwidthCandidates, 1);
+      expect(groups['自动选择']!.interval, mergedSmartInterval);
+      expect(groups['自动选择']!.tolerance, mergedSmartTolerance);
+      expect(groups['自动选择']!.lazy, isTrue);
+      expect(groups['YouTube']!.interval, mergedServiceInterval);
+      expect(groups['YouTube']!.lazy, isTrue);
+      expect(groups['YouTube']!.maxFailedTimes, 1);
+      expect(groups['Streaming']!.interval, mergedServiceInterval);
       expect(groups['自动选择']!.use, ['PANEL', 'muse']);
       expect(groups['节点选择']!.type, GroupType.Selector);
       expect(groups['节点选择']!.proxies, [
@@ -115,9 +122,9 @@ void main() {
       ]);
       expect(groups['家宽出口']!.type, GroupType.URLTest);
       expect(groups['家宽出口']!.proxies, ['家宽 1', '家宽 2']);
-      expect(groups['家宽出口']!.interval, 180);
-      expect(groups['家宽出口']!.tolerance, 100);
-      expect(groups['家宽出口']!.lazy, isFalse);
+      expect(groups['家宽出口']!.interval, mergedHomeInterval);
+      expect(groups['家宽出口']!.tolerance, mergedHomeTolerance);
+      expect(groups['家宽出口']!.lazy, isTrue);
       expect(groups['家宽出口']!.timeout, 30000);
       expect(groups['AI 地区优选']!.type, GroupType.Smart);
       expect(groups['AI 地区优选']!.use, ['PANEL', 'muse']);
@@ -335,7 +342,9 @@ void main() {
       expect(front.type, GroupType.URLTest);
       expect(front.use, ['PANEL', 'muse']);
       expect(front.excludeFilter, contains('edgetunnel'));
-      expect(front.lazy, isFalse);
+      expect(front.lazy, isTrue);
+      expect(front.interval, mergedFrontInterval);
+      expect(front.tolerance, mergedFrontTolerance);
 
       for (final count in [0, 1, 2]) {
         final template = templateFor(count);
@@ -389,10 +398,10 @@ void main() {
       );
       expect(carrier.type, GroupType.URLTest);
       expect(carrier.proxies, ['自动选择', 'WARP 1', 'WARP 2']);
-      expect(carrier.interval, 1800);
-      expect(carrier.tolerance, 300);
+      expect(carrier.interval, mergedWarpInterval);
+      expect(carrier.tolerance, mergedWarpTolerance);
       expect(carrier.timeout, 10000);
-      expect(carrier.lazy, isFalse);
+      expect(carrier.lazy, isTrue);
 
       final noHome = buildMergedProfileTemplate(
         subscriptions: [_subscription('PANEL'), _subscription('muse')],
@@ -581,6 +590,82 @@ void main() {
         );
         expect(rule.ruleTarget, '家宽出口', reason: content);
       }
+    });
+  });
+
+  group('mergedProfileNeedsStickyGroups', () {
+    ProxyGroup group(
+      String name,
+      GroupType type, {
+      int? interval,
+      int? tolerance,
+      bool? lazy,
+    }) => ProxyGroup(
+      id: 1,
+      name: name,
+      type: type,
+      interval: interval,
+      tolerance: tolerance,
+      lazy: lazy,
+    );
+
+    test('flags the pre-sticky cadence, accepts the sticky one', () {
+      expect(
+        mergedProfileNeedsStickyGroups([
+          group(
+            '自动选择',
+            GroupType.Smart,
+            interval: 1800,
+            tolerance: 50,
+            lazy: true,
+          ),
+        ]),
+        isTrue,
+      );
+      expect(
+        mergedProfileNeedsStickyGroups([
+          group('YouTube', GroupType.Fallback, interval: 1800, lazy: true),
+        ]),
+        isTrue,
+      );
+      expect(
+        mergedProfileNeedsStickyGroups([
+          group(
+            '家宽出口',
+            GroupType.URLTest,
+            interval: 300,
+            tolerance: 100,
+            lazy: true,
+          ),
+        ]),
+        isTrue,
+      );
+      expect(
+        mergedProfileNeedsStickyGroups([
+          group(
+            '自动选择',
+            GroupType.Smart,
+            interval: mergedSmartInterval,
+            tolerance: mergedSmartTolerance,
+            lazy: true,
+          ),
+          group(
+            'YouTube',
+            GroupType.Fallback,
+            interval: mergedServiceInterval,
+            lazy: true,
+          ),
+          group(
+            'WARP 出口',
+            GroupType.URLTest,
+            interval: mergedWarpInterval,
+            tolerance: mergedWarpTolerance,
+            lazy: true,
+          ),
+          group('节点选择', GroupType.Selector),
+        ]),
+        isFalse,
+      );
     });
   });
 }

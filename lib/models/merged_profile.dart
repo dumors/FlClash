@@ -28,6 +28,56 @@ typedef MergedProfileTemplate = ({
 const aiRegionGroupName = 'AI 地区优选';
 const frontGroupName = '前置通道';
 
+/// Sticky playback cadence: a probe round probes every member and a
+/// fresh winner moves live streams, so rounds are hourly or slower,
+/// lazy, and only a clearly faster member (tolerance) replaces the
+/// locked one. Failure still moves at once via max-failed-times.
+const mergedSmartInterval = 3600;
+const mergedSmartTolerance = 200;
+const mergedServiceInterval = 3600;
+const mergedHomeInterval = 900;
+const mergedHomeTolerance = 200;
+const mergedFrontInterval = 1800;
+const mergedFrontTolerance = 200;
+const mergedWarpInterval = 1800;
+const mergedWarpTolerance = 300;
+
+/// True when a stored merged profile still carries a faster probe
+/// cadence than the sticky one, so it regenerates once on sight
+/// instead of keeping the old intervals until a manual re-merge.
+bool mergedProfileNeedsStickyGroups(List<ProxyGroup> groups) {
+  bool named(ProxyGroup group, String base) =>
+      group.name == base || group.name.startsWith('$base(');
+  bool stale(ProxyGroup group, int interval, int tolerance) =>
+      (group.interval ?? 0) < interval ||
+      group.lazy != true ||
+      (group.tolerance ?? 0) < tolerance;
+  return groups.any(
+    (group) => switch (group.type) {
+      GroupType.Smart => stale(
+        group,
+        mergedSmartInterval,
+        mergedSmartTolerance,
+      ),
+      GroupType.Fallback =>
+        (named(group, 'YouTube') ||
+                named(group, 'Streaming') ||
+                named(group, 'AI')) &&
+            ((group.interval ?? 0) < mergedServiceInterval ||
+                group.lazy != true),
+      GroupType.URLTest =>
+        (named(group, homeExitGroupName) &&
+                stale(group, mergedHomeInterval, mergedHomeTolerance)) ||
+            (named(group, frontGroupName) &&
+                stale(group, mergedFrontInterval, mergedFrontTolerance)) ||
+            ((named(group, warpCarrierGroupName) ||
+                    named(group, warpExitGroupName)) &&
+                stale(group, mergedWarpInterval, mergedWarpTolerance)),
+      _ => false,
+    },
+  );
+}
+
 /// A front group over fewer plain nodes than this is one unverified
 /// node away from empty, so the dialer stays on auto-select instead.
 const frontGroupMinPlainNodes = 3;
@@ -272,8 +322,8 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         // Sticky: probing every carrier often and switching on small
         // wins breaks live streams; only failure or a clearly faster
         // sustained carrier replaces the locked endpoint.
-        interval: 1800,
-        tolerance: 300,
+        interval: mergedWarpInterval,
+        tolerance: mergedWarpTolerance,
         lazy: true,
         // A cold auto-select probe (DNS, dial, TLS) can pass 5s and be
         // marked dead, handing the race to a slow WARP by default.
@@ -289,18 +339,19 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         // stalls video while looking alive. WireGuard slots were
         // dead on the user's network. H2/WG stay in the carrier
         // group for home dialing, not in the streaming exit.
-        proxies: [
-          for (final name in warpCarrierNames)
-            if (name.contains(' H3 ')) name,
-        ].isEmpty
+        proxies:
+            [
+              for (final name in warpCarrierNames)
+                if (name.contains(' H3 ')) name,
+            ].isEmpty
             ? warpCarrierNames
             : [
                 for (final name in warpCarrierNames)
                   if (name.contains(' H3 ')) name,
               ],
         url: defaultTestUrl,
-        interval: 1800,
-        tolerance: 100,
+        interval: mergedWarpInterval,
+        tolerance: mergedWarpTolerance,
         lazy: true,
         timeout: 10000,
       ),
@@ -320,8 +371,8 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         type: GroupType.URLTest,
         proxies: homeProxyNames,
         url: defaultTestUrl,
-        interval: 300,
-        tolerance: 100,
+        interval: mergedHomeInterval,
+        tolerance: mergedHomeTolerance,
         lazy: true,
         // One failed dial retests the group instead of parking
         // Copilot on a dead slot until the next round.
@@ -358,9 +409,10 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         // the first alive member; manual picks still work.
         type: GroupType.Fallback,
         url: defaultTestUrl,
-        interval: 1800,
+        interval: mergedServiceInterval,
         timeout: 10000,
         lazy: true,
+        maxFailedTimes: 1,
         proxies: name == 'AI'
             ? [
                 ?aiRegionGroup,
@@ -451,8 +503,8 @@ ProxyGroup _frontGroup(String name, List<String> memberLabels) {
     type: GroupType.URLTest,
     use: memberLabels,
     url: defaultTestUrl,
-    interval: 900,
-    tolerance: 100,
+    interval: mergedFrontInterval,
+    tolerance: mergedFrontTolerance,
     lazy: true,
     timeout: 10000,
     excludeFilter: '$_junkFilter|$cfClassFilter',
@@ -473,14 +525,13 @@ ProxyGroup _smartGroup(
     use: memberLabels,
     url: defaultTestUrl,
     // A round probes every subscription node and downloads through
-    // the fastest few; at 600s that visibly stalls playback and the
-    // fresh scores move sites mid-stream. Half an hour, lazy, keeps
-    // the learned per-site node through a viewing session.
-    interval: 1800,
-    tolerance: 50,
+    // the winner; that visibly stalls playback and fresh scores move
+    // sites mid-stream, so it runs hourly at most (see sticky consts).
+    interval: mergedSmartInterval,
+    tolerance: mergedSmartTolerance,
     lazy: true,
     bandwidthUrl: 'https://cachefly.cachefly.net/10mb.test',
-    bandwidthCandidates: 2,
+    bandwidthCandidates: 1,
     filter: filter,
     excludeFilter: exclude ?? _junkFilter,
   );

@@ -429,6 +429,49 @@ extension TrafficExt on Traffic {
   num get speed => up + down;
 }
 
+/// Flags a burst-then-collapse download pattern: a multi-MB/s peak
+/// whose 30-sample average stays under a quarter of it while the
+/// latest seconds crawl. With no group-switch line beside it in the
+/// log, that is the locked node's sustained capacity (rate limit or
+/// congestion), not switching; a switch line first names switching.
+/// One line per episode, rearmed once the rate recovers.
+class BurstCollapseDetector {
+  static const _peakFloor = 2 * 1024 * 1024;
+  static const _crawlCeiling = 300 * 1024;
+  static const _recoverFloor = 1024 * 1024;
+  static const _window = 30;
+
+  final _samples = <num>[];
+  var _armed = true;
+
+  /// The log line for this 1-second [down] sample, or null.
+  String? add(num down) {
+    _samples.add(down);
+    if (_samples.length > _window) {
+      _samples.removeAt(0);
+    }
+    if (!_armed) {
+      if (down >= _recoverFloor) {
+        _armed = true;
+      }
+      return null;
+    }
+    if (_samples.length < _window) {
+      return null;
+    }
+    final peak = _samples.reduce((a, b) => a > b ? a : b);
+    final average = _samples.reduce((a, b) => a + b) / _window;
+    final recent = _samples.sublist(_window - 5).reduce((a, b) => a + b) / 5;
+    if (peak < _peakFloor || average >= peak / 4 || recent >= _crawlCeiling) {
+      return null;
+    }
+    _armed = false;
+    String rate(num bytes) => '${(bytes / 1024 / 1024).toStringAsFixed(2)}MB/s';
+    return 'rate burst-collapse peak=${rate(peak)} '
+        'avg30=${rate(average)} recent=${rate(recent)}';
+  }
+}
+
 @freezed
 abstract class TrafficShow with _$TrafficShow {
   const factory TrafficShow({required String value, required String unit}) =
@@ -459,6 +502,23 @@ extension GroupsExt on List<Group> {
   Group? getGroup(String groupName) => (_groupsByName[this] ??= {
     for (final group in this) group.name: group,
   })[groupName];
+}
+
+/// One line per computed group whose locked member changed, for the
+/// log page: a collapse that lines up with a switch names its group.
+/// Selector picks are the user's own and stay out; a group appearing
+/// or clearing is a reload, not a switch.
+List<String> computedGroupSwitchLines(List<Group> previous, List<Group> next) {
+  final before = {for (final group in previous) group.name: group};
+  return [
+    for (final group in next)
+      if (group.type.isComputedSelected)
+        if (before[group.name] case final old?)
+          if (old.realNow.isNotEmpty &&
+              group.realNow.isNotEmpty &&
+              old.realNow != group.realNow)
+            'group switch ${group.name}: ${old.realNow} -> ${group.realNow}',
+  ];
 }
 
 extension GroupExt on Group {

@@ -31,6 +31,11 @@ class ProxiesAction extends _$ProxiesAction {
         .open(delaysWatch)
         .listen(_showDelayTests, onError: _logDelayTests);
     ref.onDispose(tests.cancel);
+    ref.listen(groupsProvider, (previous, next) {
+      for (final line in computedGroupSwitchLines(previous ?? const [], next)) {
+        commonPrint.log(line);
+      }
+    });
   }
 
   void _showDelayTests(

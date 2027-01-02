@@ -196,4 +196,59 @@ void main() {
       expect(scripts.hasLabel(label), isFalse);
     });
   });
+
+  group('computedGroupSwitchLines', () {
+    Group group(String name, GroupType type, String? now) =>
+        Group(name: name, type: type, now: now);
+
+    test('names computed switches, ignores picks and reloads', () {
+      expect(
+        computedGroupSwitchLines(
+          [
+            group('自动选择', GroupType.Smart, 'node-a'),
+            group('节点选择', GroupType.Selector, '自动选择'),
+            group('YouTube', GroupType.Fallback, ''),
+          ],
+          [
+            group('自动选择', GroupType.Smart, 'node-b'),
+            group('节点选择', GroupType.Selector, 'DIRECT'),
+            group('YouTube', GroupType.Fallback, '自动选择'),
+          ],
+        ),
+        ['group switch 自动选择: node-a -> node-b'],
+      );
+      expect(
+        computedGroupSwitchLines(
+          [group('自动选择', GroupType.Smart, 'node-a')],
+          [group('自动选择', GroupType.Smart, 'node-a')],
+        ),
+        isEmpty,
+      );
+    });
+  });
+
+  group('BurstCollapseDetector', () {
+    test('flags burst then crawl once, rearms on recovery', () {
+      final detector = BurstCollapseDetector();
+      String? line;
+      for (var i = 0; i < 5; i++) {
+        line = detector.add(5 * 1024 * 1024);
+      }
+      for (var i = 0; i < 25; i++) {
+        line = detector.add(100 * 1024) ?? line;
+      }
+      expect(line, contains('rate burst-collapse peak=5.00MB/s'));
+      expect(detector.add(100 * 1024), isNull);
+      expect(detector.add(2 * 1024 * 1024), isNull);
+    });
+
+    test('steady fast or steady slow rates stay quiet', () {
+      final fast = BurstCollapseDetector();
+      final slow = BurstCollapseDetector();
+      for (var i = 0; i < 40; i++) {
+        expect(fast.add(4 * 1024 * 1024), isNull);
+        expect(slow.add(200 * 1024), isNull);
+      }
+    });
+  });
 }

@@ -475,7 +475,14 @@ class ProfilesAction extends _$ProfilesAction {
             // auto-select pin there is the template default, not a
             // choice worth keeping over it.
             !((entry.key == 'YouTube' || entry.key == 'Streaming') &&
-                entry.value == template.autoSelectGroupName))
+                entry.value == template.autoSelectGroupName) &&
+            // An old AI pin on auto-select or a region WARP group
+            // exits through Cloudflare addresses geolocated CN,
+            // which ChatGPT and Claude refuse; home is the default.
+            !(entry.key == 'AI' &&
+                template.homeGroupName != null &&
+                entry.value != template.homeGroupName &&
+                entry.value != template.aiRegionGroupName))
           entry.key: entry.value,
     };
     await _writeMergedProfile(
@@ -593,17 +600,20 @@ class ProfilesAction extends _$ProfilesAction {
           !present.contains(entry.key),
     );
     final staleCadence = mergedProfileNeedsStickyGroups(groups);
+    final staleAiExit = mergedProfileNeedsAiExit(groups);
     if (!broken &&
         !missingWarpExit &&
         !staleStreaming &&
         !missingRoute &&
-        !staleCadence) {
+        !staleCadence &&
+        !staleAiExit) {
       return;
     }
     commonPrint.log(
       'merged profile regenerating: broken=$broken '
       'missingWarpExit=$missingWarpExit staleStreaming=$staleStreaming '
-      'missingRoute=$missingRoute staleCadence=$staleCadence',
+      'missingRoute=$missingRoute staleCadence=$staleCadence '
+      'staleAiExit=$staleAiExit',
     );
     await applyWarpExitRegion(await preferences.getWarpExitRegion());
   }

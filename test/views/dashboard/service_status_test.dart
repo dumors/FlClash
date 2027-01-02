@@ -102,10 +102,7 @@ void main() {
     );
   }
 
-  /// A phone card shows the first two enabled services.
-  final shownIds = [
-    for (final target in ServiceTarget.values.take(2)) target.id,
-  ];
+  final allIds = [for (final target in ServiceTarget.values) target.id];
 
   AppSettingProps only(List<ServiceTarget> targets) => AppSettingProps(
     disabledServices: [
@@ -145,7 +142,7 @@ void main() {
     expect(find.text('All available'), findsOneWidget);
   });
 
-  testWidgets('a phone card checks the first two services, and only those', (
+  testWidgets('a phone card shows two services and checks them all', (
     tester,
   ) async {
     final asked = <String>[];
@@ -159,7 +156,7 @@ void main() {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
 
-    expect(asked, unorderedEquals(shownIds));
+    expect(asked, unorderedEquals(allIds));
     for (final target in ServiceTarget.values.take(2)) {
       expect(tile(target), findsOneWidget);
     }
@@ -168,7 +165,7 @@ void main() {
     expect(find.text(ServiceTarget.google.label), findsNothing);
   });
 
-  testWidgets('a desktop card checks the first four services', (tester) async {
+  testWidgets('a desktop card checks every service', (tester) async {
     final asked = <String>[];
     answer((params) {
       asked.addAll(params.names);
@@ -179,9 +176,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(asked.toSet(), {
-      for (final target in ServiceTarget.values.take(4)) target.id,
-    });
+    expect(asked.toSet(), allIds.toSet());
     expect(find.byTooltip('Check all'), findsOneWidget);
     expect(find.text('Check all'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -231,7 +226,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(asked, unorderedEquals(shownIds));
+    expect(asked, unorderedEquals(allIds));
     expect(cellOf(tester, first).left, cellOf(tester, second).left);
     expect(cellOf(tester, second).top, greaterThan(cellOf(tester, first).top));
     expect(cellOf(tester, first).width, rowWidth(tester));
@@ -595,8 +590,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ServiceStatusSheet), findsOneWidget);
-    expect(asked, unorderedEquals(shownIds));
-    expect(find.text('Not checked'), findsWidgets);
+    expect(asked, unorderedEquals(allIds));
+    expect(find.text('Not checked'), findsNothing);
     expect(
       find.descendant(
         of: find.byType(ServiceStatusSheet),
@@ -609,7 +604,7 @@ void main() {
         of: find.byType(ServiceStatusSheet),
         matching: find.text('30 ms'),
       ),
-      findsNWidgets(shownIds.length),
+      findsWidgets,
     );
     expect(
       find.text(DateTime.fromMillisecondsSinceEpoch(1700000000000).showTime),
@@ -648,7 +643,7 @@ void main() {
     final sweep = Completer<void>();
     answer((params) async {
       asked.add(params.names);
-      if (asked.length > shownIds.length) await sweep.future;
+      if (asked.length > allIds.length) await sweep.future;
       return [
         for (final name in params.names)
           serviceItem(name, ServiceProbeStatus.available, delay: 30),
@@ -658,18 +653,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(ServiceStatusCard));
     await tester.pumpAndSettle();
-    expect(asked.expand((names) => names), unorderedEquals(shownIds));
+    expect(asked.expand((names) => names), unorderedEquals(allIds));
 
     await tester.tap(checkAllButton());
     await tester.pump(Duration.zero);
-    expect(asked.skip(shownIds.length), [
+    expect(asked.skip(allIds.length), [
       for (final target in ServiceTarget.values) [target.id],
     ]);
     expect(tester.widget<IconButton>(checkAllButton()).onPressed, isNull);
 
     sweep.complete();
     await tester.pumpAndSettle();
-    expect(asked, hasLength(ServiceTarget.values.length + shownIds.length));
+    expect(asked, hasLength(ServiceTarget.values.length * 2));
     expect(find.text('Not checked'), findsNothing);
     expect(tester.widget<IconButton>(checkAllButton()).onPressed, isNotNull);
   });
@@ -697,12 +692,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ServiceStatusSheet), findsOneWidget);
-    expect(asked.skip(shownIds.length), [ServiceTarget.chatgpt.id]);
+    expect(asked.skip(allIds.length), [ServiceTarget.chatgpt.id]);
   });
   testWidgets('a row keeps its height through a check', (tester) async {
     final claude = Completer<void>();
+    var claudeChecks = 0;
     answer((params) async {
-      if (params.names.contains('claude')) await claude.future;
+      if (params.names.contains('claude') && ++claudeChecks > 1) {
+        await claude.future;
+      }
       return [
         for (final name in params.names)
           serviceItem(
@@ -796,7 +794,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(asked, ['claude', 'google']);
+    expect(asked.take(2), ['claude', 'google']);
+    expect(asked.length, ServiceTarget.values.length - 1);
     expect(
       tester.getCenter(tile(ServiceTarget.claude)).dx,
       lessThan(tester.getCenter(tile(ServiceTarget.google)).dx),
@@ -974,7 +973,7 @@ void main() {
     });
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
-    expect(asked, unorderedEquals(shownIds));
+    expect(asked, unorderedEquals(allIds));
 
     ProviderScope.containerOf(
       tester.element(find.byType(ServiceStatusCard)),
@@ -984,7 +983,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tile(ServiceTarget.google), findsNothing);
-    expect(asked.skip(2), [ServiceTarget.values[2].id]);
+    expect(asked.length, allIds.length);
   });
 
   testWidgets('an unexpected error shows the check as failed', (tester) async {

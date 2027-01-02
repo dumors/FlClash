@@ -30,9 +30,9 @@ void main() {
       expect(groups['自动选择']!.bandwidthCandidates, 1);
       expect(groups['自动选择']!.interval, mergedSmartInterval);
       expect(groups['自动选择']!.tolerance, mergedSmartTolerance);
-      expect(groups['自动选择']!.lazy, isTrue);
+      expect(groups['自动选择']!.lazy, isFalse);
       expect(groups['YouTube']!.interval, mergedServiceInterval);
-      expect(groups['YouTube']!.lazy, isTrue);
+      expect(groups['YouTube']!.lazy, isFalse);
       expect(groups['YouTube']!.maxFailedTimes, 1);
       expect(groups['Streaming']!.interval, mergedServiceInterval);
       expect(groups['自动选择']!.use, ['PANEL', 'muse']);
@@ -124,7 +124,7 @@ void main() {
       expect(groups['家宽出口']!.proxies, ['家宽 1', '家宽 2']);
       expect(groups['家宽出口']!.interval, mergedHomeInterval);
       expect(groups['家宽出口']!.tolerance, mergedHomeTolerance);
-      expect(groups['家宽出口']!.lazy, isTrue);
+      expect(groups['家宽出口']!.lazy, isFalse);
       expect(groups['家宽出口']!.timeout, 30000);
       expect(groups['AI 地区优选']!.type, GroupType.Smart);
       expect(groups['AI 地区优选']!.use, ['PANEL', 'muse']);
@@ -311,7 +311,7 @@ void main() {
       final names = [for (final group in template.groups) group.name];
       expect(names, isNot(contains('AI 地区优选')));
       expect(template.aiRegionGroupName, isNull);
-      expect(template.selectedMap['AI'], '自动选择');
+      expect(template.selectedMap['AI'], '家宽出口');
       expect(
         template.rules.where((rule) => rule.ruleTarget == '家宽出口'),
         hasLength(4),
@@ -342,7 +342,7 @@ void main() {
       expect(front.type, GroupType.URLTest);
       expect(front.use, ['PANEL', 'muse']);
       expect(front.excludeFilter, contains('edgetunnel'));
-      expect(front.lazy, isTrue);
+      expect(front.lazy, isFalse);
       expect(front.interval, mergedFrontInterval);
       expect(front.tolerance, mergedFrontTolerance);
 
@@ -375,7 +375,7 @@ void main() {
       )!;
 
       expect(template.aiRegionGroupName, isNull);
-      expect(template.selectedMap['AI'], '自动选择');
+      expect(template.selectedMap['AI'], '家宽出口');
       final gemini = template.rules.indexWhere(
         (rule) => rule.content == 'gemini.google.com',
       );
@@ -401,7 +401,7 @@ void main() {
       expect(carrier.interval, mergedWarpInterval);
       expect(carrier.tolerance, mergedWarpTolerance);
       expect(carrier.timeout, 10000);
-      expect(carrier.lazy, isTrue);
+      expect(carrier.lazy, isFalse);
 
       final noHome = buildMergedProfileTemplate(
         subscriptions: [_subscription('PANEL'), _subscription('muse')],
@@ -555,7 +555,12 @@ void main() {
       expect(groups['WARP 出口']!.proxies, ['团队 WARP H3 1']);
       expect(template.selectedMap['YouTube'], '自动选择');
       expect(groups.keys, isNot(contains('AI 地区优选')));
-      expect(template.selectedMap['AI'], '自动选择');
+      // ChatGPT refuses WARP exits, so home leads AI and the group
+      // health-checks ChatGPT itself, not a generic 204.
+      expect(groups['AI']!.proxies!.first, '家宽出口');
+      expect(groups['AI']!.url, mergedAiHealthUrl);
+      expect(groups['AI']!.expectedStatus, '200');
+      expect(template.selectedMap['AI'], '家宽出口');
       expect(template.selectedMap['GLOBAL'], '节点选择');
     });
 
@@ -583,7 +588,7 @@ void main() {
       expect(names, isNot(contains('前置通道')));
       expect(names, isNot(contains('AI 地区优选')));
       expect(template.frontGroupName, isNull);
-      expect(template.selectedMap['AI'], '自动选择');
+      expect(template.selectedMap['AI'], '家宽出口');
       for (final content in ['copilot.microsoft.com', 'gemini.google.com']) {
         final rule = template.rules.firstWhere(
           (rule) => rule.content == content,
@@ -647,20 +652,20 @@ void main() {
             GroupType.Smart,
             interval: mergedSmartInterval,
             tolerance: mergedSmartTolerance,
-            lazy: true,
+            lazy: false,
           ),
           group(
             'YouTube',
             GroupType.Fallback,
             interval: mergedServiceInterval,
-            lazy: true,
+            lazy: false,
           ),
           group(
             'WARP 出口',
             GroupType.URLTest,
             interval: mergedWarpInterval,
             tolerance: mergedWarpTolerance,
-            lazy: true,
+            lazy: false,
           ),
           group('节点选择', GroupType.Selector),
         ]),

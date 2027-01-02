@@ -69,14 +69,14 @@ class _ServiceStatusCardState extends ConsumerState<ServiceStatusCard> {
     final density = DashboardDensityScope.of(context);
     final mobile = !density.isDesktop;
     final appLocalizations = context.appLocalizations;
-    // At most four: what the Core checks at once (serviceCheckConcurrency).
+    // The card shows a few; every enabled service is checked.
     final shownCount = (mobile ? 1 : 2) * widget.columns;
     final stacked = widget.columns == 1;
-    final shown = ref
-        .watch(enabledServiceTargetsProvider)
-        .take(shownCount)
-        .toList();
-    _syncShown(shown.toSet(), shownCount);
+    final enabled = ref.watch(enabledServiceTargetsProvider);
+    final shown = enabled.take(shownCount).toList();
+    // Watch every enabled service, not only the card's first two:
+    // the rest sat unchecked until a manual tap in the sheet.
+    _syncShown(enabled.toSet(), shownCount);
     final state = ref.watch(serviceStatusProvider);
     final services = [
       for (final target in shown) ServiceStatusEntry(target, state[target.id]),

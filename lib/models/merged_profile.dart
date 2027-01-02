@@ -29,9 +29,10 @@ const aiRegionGroupName = 'AI 地区优选';
 const frontGroupName = '前置通道';
 
 /// Sticky playback cadence: a probe round probes every member and a
-/// fresh winner moves live streams, so rounds are hourly or slower,
-/// lazy, and only a clearly faster member (tolerance) replaces the
-/// locked one. Failure still moves at once via max-failed-times.
+/// fresh winner moves live streams, so rounds are hourly or slower
+/// and only a clearly faster member (tolerance) replaces the locked
+/// one. Not lazy: delays must appear on cold start without a manual
+/// tap. Failure still moves at once via max-failed-times.
 const mergedSmartInterval = 3600;
 const mergedSmartTolerance = 200;
 const mergedServiceInterval = 3600;
@@ -42,6 +43,11 @@ const mergedFrontTolerance = 200;
 const mergedWarpInterval = 1800;
 const mergedWarpTolerance = 300;
 
+/// The AI fallback health-checks ChatGPT itself: a generic 204 only
+/// proves the exit reaches Google, and region WARP groups parked
+/// there while ChatGPT refused the exit.
+const mergedAiHealthUrl = 'https://chatgpt.com/';
+
 /// True when a stored merged profile still carries a faster probe
 /// cadence than the sticky one, so it regenerates once on sight
 /// instead of keeping the old intervals until a manual re-merge.
@@ -50,7 +56,7 @@ bool mergedProfileNeedsStickyGroups(List<ProxyGroup> groups) {
       group.name == base || group.name.startsWith('$base(');
   bool stale(ProxyGroup group, int interval, int tolerance) =>
       (group.interval ?? 0) < interval ||
-      group.lazy != true ||
+      group.lazy == true ||
       (group.tolerance ?? 0) < tolerance;
   return groups.any(
     (group) => switch (group.type) {
@@ -64,7 +70,7 @@ bool mergedProfileNeedsStickyGroups(List<ProxyGroup> groups) {
                 named(group, 'Streaming') ||
                 named(group, 'AI')) &&
             ((group.interval ?? 0) < mergedServiceInterval ||
-                group.lazy != true),
+                group.lazy == true),
       GroupType.URLTest =>
         (named(group, homeExitGroupName) &&
                 stale(group, mergedHomeInterval, mergedHomeTolerance)) ||
@@ -75,6 +81,14 @@ bool mergedProfileNeedsStickyGroups(List<ProxyGroup> groups) {
                 stale(group, mergedWarpInterval, mergedWarpTolerance)),
       _ => false,
     },
+  );
+}
+
+bool mergedProfileNeedsAiExit(List<ProxyGroup> groups) {
+  return groups.any(
+    (group) =>
+        (group.name == 'AI' || group.name.startsWith('AI(')) &&
+        group.url != mergedAiHealthUrl,
   );
 }
 
@@ -213,6 +227,7 @@ const _serviceGroups = <String, List<String>>{
     'DOMAIN-SUFFIX,oaiusercontent.com',
     'DOMAIN-SUFFIX,anthropic.com',
     'DOMAIN-SUFFIX,claude.ai',
+    'DOMAIN-SUFFIX,livekit.cloud',
   ],
   'Streaming': [
     'DOMAIN-SUFFIX,netflix.com',
@@ -324,7 +339,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         // sustained carrier replaces the locked endpoint.
         interval: mergedWarpInterval,
         tolerance: mergedWarpTolerance,
-        lazy: true,
+        lazy: false,
         // A cold auto-select probe (DNS, dial, TLS) can pass 5s and be
         // marked dead, handing the race to a slow WARP by default.
         timeout: 10000,
@@ -352,7 +367,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         url: defaultTestUrl,
         interval: mergedWarpInterval,
         tolerance: mergedWarpTolerance,
-        lazy: true,
+        lazy: false,
         timeout: 10000,
       ),
     if (aiRegionGroup != null)
@@ -373,7 +388,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         url: defaultTestUrl,
         interval: mergedHomeInterval,
         tolerance: mergedHomeTolerance,
-        lazy: true,
+        lazy: false,
         // One failed dial retests the group instead of parking
         // Copilot on a dead slot until the next round.
         maxFailedTimes: 1,
@@ -408,18 +423,25 @@ MergedProfileTemplate? buildMergedProfileTemplate({
         // alive at 132ms. Fallback revokes a dead pin and moves to
         // the first alive member; manual picks still work.
         type: GroupType.Fallback,
-        url: defaultTestUrl,
+        url: name == 'AI' ? mergedAiHealthUrl : defaultTestUrl,
+        expectedStatus: name == 'AI' ? '200' : null,
         interval: mergedServiceInterval,
         timeout: 10000,
-        lazy: true,
+        lazy: false,
         maxFailedTimes: 1,
         proxies: name == 'AI'
             ? [
+                // ChatGPT refuses Cloudflare/WARP exits as a
+                // disallowed ISP, so residential home leads when no
+                // real region node exists; unverified region WARP
+                // groups answered generic probes and parked AI on
+                // an exit ChatGPT would not take.
                 ?aiRegionGroup,
-                ...regionGroups.values,
                 ?homeGroup,
-                ?carrierGroup,
                 autoSelect,
+                ?warpExitGroup,
+                ...regionGroups.values,
+                ?carrierGroup,
                 nodeSelect,
                 ...groupNames,
               ]
@@ -438,7 +460,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
                 nodeSelect,
               ],
         defaultSelected: name == 'AI'
-            ? aiRegionGroup ?? autoSelect
+            ? aiRegionGroup ?? homeGroup ?? autoSelect
             : autoSelect,
       ),
     for (final (index, label) in memberLabels.indexed)
@@ -477,7 +499,7 @@ MergedProfileTemplate? buildMergedProfileTemplate({
       nodeSelect: autoSelect,
       for (final entry in serviceNames.entries)
         entry.value: entry.key == 'AI'
-            ? aiRegionGroup ?? autoSelect
+            ? aiRegionGroup ?? homeGroup ?? autoSelect
             : autoSelect,
       for (final entry in regionGroups.entries)
         entry.value:
@@ -505,7 +527,7 @@ ProxyGroup _frontGroup(String name, List<String> memberLabels) {
     url: defaultTestUrl,
     interval: mergedFrontInterval,
     tolerance: mergedFrontTolerance,
-    lazy: true,
+    lazy: false,
     timeout: 10000,
     excludeFilter: '$_junkFilter|$cfClassFilter',
   );
@@ -529,7 +551,7 @@ ProxyGroup _smartGroup(
     // sites mid-stream, so it runs hourly at most (see sticky consts).
     interval: mergedSmartInterval,
     tolerance: mergedSmartTolerance,
-    lazy: true,
+    lazy: false,
     bandwidthUrl: 'https://cachefly.cachefly.net/10mb.test',
     bandwidthCandidates: 1,
     filter: filter,

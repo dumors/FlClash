@@ -19,8 +19,8 @@ Future<void> showServiceStatusSheet(BuildContext context) {
   );
 }
 
-/// Every enabled service; opening the sheet checks them all, so rows the
-/// dashboard card never showed do not sit at "not checked" forever.
+/// Every enabled service; the dashboard card watches them all, so
+/// rows are checked automatically without opening this sheet.
 class ServiceStatusSheet extends ConsumerStatefulWidget {
   const ServiceStatusSheet({super.key});
 
@@ -29,17 +29,6 @@ class ServiceStatusSheet extends ConsumerStatefulWidget {
 }
 
 class _ServiceStatusSheetState extends ConsumerState<ServiceStatusSheet> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      ref
-          .read(serviceStatusProvider.notifier)
-          .refresh(ref.read(enabledServiceTargetsProvider));
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final targets = ref.watch(enabledServiceTargetsProvider);
